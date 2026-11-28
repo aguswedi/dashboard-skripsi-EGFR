@@ -9,6 +9,27 @@ import streamlit as st
 
 st.set_page_config(page_title="ViT-S/16 vs ResNet50 – ABMIL EGFR LUAD", page_icon="🔬", layout="wide")
 
+st.markdown("""
+<style>
+.block-container {padding-top: 1.2rem; max-width: 1250px;}
+.hero {background: linear-gradient(120deg, #0f2c4d 0%, #1b6ca8 55%, #2a9d8f 100%); color: #fff;
+       padding: 2.2rem 2.4rem; border-radius: 18px; margin-bottom: 1.1rem;
+       box-shadow: 0 8px 24px rgba(15,44,77,.25);}
+.hero h1 {font-size: 2.1rem; line-height: 1.2; margin: 0 0 .6rem 0; color: #fff; font-weight: 800;}
+.hero p {margin: .15rem 0; color: #dbe9f6; font-size: 1.02rem;}
+.hero .chip {display: inline-block; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.3);
+             border-radius: 999px; padding: .2rem .75rem; margin: .5rem .4rem 0 0; font-size: .85rem; color: #fff;}
+div[data-testid="stMetric"] {background: #fff; border: 1px solid #d9e4f0; border-left: 6px solid #1b6ca8;
+             border-radius: 14px; padding: .9rem 1.1rem; box-shadow: 0 2px 8px rgba(20,35,58,.06);}
+div[data-testid="stMetricValue"] {font-weight: 800; color: #0f2c4d;}
+button[data-baseweb="tab"] {font-weight: 600; font-size: 1.02rem; padding: .6rem 1rem;}
+h2, h3 {color: #0f2c4d; font-weight: 700;}
+div[data-testid="stDataFrame"] {border-radius: 12px; overflow: hidden; border: 1px solid #d9e4f0;}
+.note {background: #fff; border: 1px solid #d9e4f0; border-radius: 14px; padding: 1rem 1.3rem; margin: .6rem 0;}
+.tag-res {color: #d95f02; font-weight: 700;} .tag-vit {color: #1b6ca8; font-weight: 700;}
+</style>
+""", unsafe_allow_html=True)
+
 TITLE = ("Perbandingan ViT-S/16 dan ResNet50 dalam Attention-Based Multiple Instance Learning "
          "untuk Prediksi Mutasi EGFR pada Whole Slide Image Lung Adenocarcinoma")
 C_RES, C_VIT = "#d95f02", "#1b6ca8"
@@ -28,11 +49,15 @@ def bar(df, x, y, color, title=None, domain=(0, 1), height=300):
             .properties(height=height))
 
 
-st.title("Perbandingan ViT-S/16 dan ResNet50 dalam ABMIL")
-st.caption("Prediksi status mutasi EGFR pada WSI H&E TCGA-LUAD · Agus Wedi (NIM 230441100034) · "
-           "Sistem Informasi, Universitas Trunojoyo Madura")
-st.warning("Aplikasi ini menampilkan hasil penelitian. Hasilnya **bukan alat diagnosis** dan tidak boleh dipakai "
-           "untuk keputusan klinis.", icon="⚠️")
+st.markdown("""
+<div class="hero">
+  <h1>Perbandingan ViT-S/16 dan ResNet50 dalam ABMIL</h1>
+  <p>Prediksi status mutasi EGFR pada Whole Slide Image H&amp;E Lung Adenocarcinoma (TCGA-LUAD)</p>
+  <p>Agus Wedi · NIM 230441100034 · Sistem Informasi, Universitas Trunodjoyo Madura</p>
+  <span class="chip">200 pasien</span><span class="chip">11,6 juta patch</span>
+  <span class="chip">Backbone beku + ABMIL</span><span class="chip">Hasil penelitian, bukan alat diagnosis</span>
+</div>
+""", unsafe_allow_html=True)
 
 tab = st.tabs(["Ringkasan", "Dataset", "Hasil utama", "Efisiensi", "Analisis tambahan", "Keterbatasan"])
 
@@ -41,10 +66,13 @@ with tab[0]:
     st.subheader("Judul")
     st.write(TITLE)
     c = st.columns(4)
-    c[0].metric("Pasien TCGA-LUAD", "200", "50 Mutant · 150 Wild-Type", delta_color="off")
-    c[1].metric("Patch (224×224)", "11.579.207", "≈ 0,25 µm/piksel (40×)", delta_color="off")
-    c[2].metric("AUC uji ResNet50", "0,673", "CI 95% 0,483–0,850", delta_color="off")
-    c[3].metric("AUC uji ViT-S/16", "0,610", "CI 95% 0,400–0,803", delta_color="off")
+    for col, (lab, val, note) in zip(c, [
+            ("Pasien TCGA-LUAD", "200", "50 Mutant · 150 Wild-Type"),
+            ("Patch (224×224)", "11.579.207", "≈ 0,25 µm/piksel (40×)"),
+            ("AUC uji ResNet50", "0,673", "CI 95% 0,483–0,850"),
+            ("AUC uji ViT-S/16", "0,610", "CI 95% 0,400–0,803")]):
+        col.metric(lab, val)
+        col.caption(note)
     st.markdown("""
 **Pipeline.** WSI → deteksi jaringan (Otsu) → patch 224×224 → normalisasi Macenko → *backbone beku*
 (ResNet50, 2048-D, atau ViT-S/16, 384-D) → proyeksi 512-D → **ABMIL** (satu *bag* per pasien) → probabilitas Mutant.
@@ -107,10 +135,10 @@ with tab[2]:
                        "Precision": ["0,500", "n/a"], "F1": [0.286, 0.000],
                        "AUC (CI 95%)": ["0,673 (0,483–0,850)", "0,610 (0,400–0,803)"], "AUPRC": [0.382, 0.391],
                        "TP/FN/TN/FP": ["2/8/28/2", "0/10/30/0"]})
-    st.dataframe(te, hide_index=True, width='stretch')
+    st.dataframe(te.style.format({"Akurasi": "{:.3f}", "Recall": "{:.3f}", "Spesifisitas": "{:.3f}", "F1": "{:.3f}", "AUPRC": "{:.3f}"}, decimal=","), hide_index=True, width='stretch')
     long = te.melt(id_vars="Model", value_vars=["Akurasi", "Recall", "Spesifisitas", "F1"], var_name="Metrik", value_name="Nilai")
     st.altair_chart(alt.Chart(long).mark_bar().encode(
-        x=alt.X("Metrik:N", title=None, sort=None), xOffset="Model:N", y=alt.Y("Nilai:Q", scale=alt.Scale(domain=[0, 1])),
+        x=alt.X("Metrik:N", title=None, sort=None, axis=alt.Axis(labelAngle=0)), xOffset="Model:N", y=alt.Y("Nilai:Q", scale=alt.Scale(domain=[0, 1])),
         color=alt.Color("Model:N", scale=alt.Scale(range=[C_RES, C_VIT]), legend=alt.Legend(title=None)),
         tooltip=["Model", "Metrik", "Nilai"]).properties(height=300), width='stretch')
     st.subheader("Uji statistik antarmodel (Δ = ViT-S/16 − ResNet50)")
@@ -135,7 +163,7 @@ with tab[3]:
     r = ef[ef.Metrik == pick].iloc[0]
     g = pd.DataFrame({"Model": ["ResNet50", "ViT-S/16"], "Nilai": [r["ResNet50 + ABMIL"], r["ViT-S/16 + ABMIL"]]})
     st.altair_chart(alt.Chart(g).mark_bar().encode(
-        x=alt.X("Model:N", title=None), y="Nilai:Q",
+        x=alt.X("Model:N", title=None, axis=alt.Axis(labelAngle=0)), y="Nilai:Q",
         color=alt.Color("Model:N", scale=alt.Scale(domain=["ResNet50", "ViT-S/16"], range=[C_RES, C_VIT]), legend=None),
         tooltip=["Model", "Nilai"]).properties(height=280), width='stretch')
     st.caption("Pengukuran belum mencakup proses end-to-end pada WSI nyata. Selisih parameter berasal dari lapisan proyeksi.")
@@ -149,7 +177,7 @@ with tab[4]:
                        "TP/FN/TN/FP": ["2/8/28/2", "4/6/24/6", "4/6/22/8", "0/10/30/0", "3/7/21/9", "8/2/12/18"],
                        "Sensitivity": [0.20, 0.40, 0.40, 0.00, 0.30, 0.80],
                        "Spesifisitas": [0.93, 0.80, 0.73, 1.00, 0.70, 0.40]})
-    st.dataframe(th, hide_index=True, width='stretch')
+    st.dataframe(th.style.format({"Sensitivity": "{:.2f}", "Spesifisitas": "{:.2f}"}, decimal=","), hide_index=True, width='stretch')
     st.subheader("Lima seed pada ViT-S/16: CE biasa vs CE berbobot")
     seeds = pd.DataFrame({
         "Skenario": ["CE biasa"] * 5 + ["CE berbobot"] * 5, "Seed": [42, 43, 44, 45, 46] * 2,
@@ -159,7 +187,7 @@ with tab[4]:
         "Spesifisitas": [0.967, 0.933, 0.967, 1.000, 0.933, 0.767, 0.333, 0.967, 0.867, 0.800]})
     metrik = st.radio("Metrik", ["AUC test", "AUC CV", "Sensitivity", "Spesifisitas"], horizontal=True)
     st.altair_chart(alt.Chart(seeds).mark_line(point=True).encode(
-        x=alt.X("Seed:O"), y=alt.Y(f"{metrik}:Q", scale=alt.Scale(domain=[0, 1])),
+        x=alt.X("Seed:O", axis=alt.Axis(labelAngle=0)), y=alt.Y(f"{metrik}:Q", scale=alt.Scale(domain=[0, 1])),
         color=alt.Color("Skenario:N", scale=alt.Scale(range=["#555555", "#2a9d8f"]), legend=alt.Legend(title=None)),
         tooltip=["Skenario", "Seed", metrik]).properties(height=300), width='stretch')
     with st.expander("Tabel per-run dan ringkasan (rerata ± SD)"):
@@ -174,7 +202,7 @@ with tab[4]:
     st.subheader("Baseline non-morfologis (regresi logistik satu prediktor)")
     st.dataframe(pd.DataFrame({"Baseline": ["Jumlah patch", "Site asal jaringan (TSS)"],
                                "AUC CV (rerata ± SD)": ["0,706 ± 0,121", "0,599 ± 0,118"],
-                               "AUC test": [0.677, 0.700], "Prediktor": ["log(1 + n patch)", "TSS one-hot"]}),
+                               "AUC test": ["0,677", "0,700"], "Prediktor": ["log(1 + n patch)", "TSS one-hot"]}),
                  hide_index=True, width='stretch')
     tss = pd.DataFrame({"TSS": ["55", "97", "67", "38", "78", "49", "NJ", "73"],
                         "Wild-Type": [2, 10, 1, 1, 22, 18, 9, 7], "Mutant": [10, 7, 3, 3, 3, 3, 0, 0]})
@@ -182,7 +210,7 @@ with tab[4]:
     tss["% Mutant"] = (tss["Mutant"] / tss["Total"] * 100).round(1)
     st.markdown("**Distribusi label per site (TSS)**")
     st.altair_chart(alt.Chart(tss).mark_bar().encode(
-        x=alt.X("TSS:N", sort=None), y=alt.Y("% Mutant:Q", scale=alt.Scale(domain=[0, 100])),
+        x=alt.X("TSS:N", sort=None, axis=alt.Axis(labelAngle=0)), y=alt.Y("% Mutant:Q", scale=alt.Scale(domain=[0, 100])),
         tooltip=["TSS", "Wild-Type", "Mutant", "Total", "% Mutant"]).properties(height=260), width='stretch')
     st.dataframe(tss, hide_index=True, width='stretch')
     st.subheader("Karakteristik bobot atensi (median, test set)")
