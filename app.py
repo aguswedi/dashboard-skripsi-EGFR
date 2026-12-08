@@ -1,7 +1,7 @@
 """Dashboard Skripsi Dark Mode: ViT-S/16 vs ResNet50 dalam ABMIL untuk Prediksi Mutasi EGFR pada WSI LUAD.
-Dilengkapi navigasi sidebar kiri, panel kontrol uji skenario cepat di sidebar, modul prediksi pasien baru
-end-to-end, serta laboratorium simulasi ambang keputusan interaktif pada data nyata TCGA-LUAD.
-Seluruh angka bersumber dari naskah skripsi (Bab IV dan Lampiran). Bukan alat diagnosis klinis."""
+Disusun selaras dengan 4 Skenario Pengujian resmi skripsi (Bab III & Bab IV), dilengkapi navigasi sidebar kiri
+serta fitur input & prediksi status mutasi EGFR pasien baru (Mutant vs Wild-Type).
+Seluruh angka bersumber dari hasil eksperimen dan naskah skripsi. Bukan alat diagnosis klinis."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -22,7 +22,6 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Dark-mode glassmorphic banner & verdict cards (tanpa override warna putih)
 st.html("""
 <style>
 .hero-dark {
@@ -105,101 +104,100 @@ TITLE = (
     "Perbandingan ViT-S/16 dan ResNet50 dalam Attention-Based Multiple Instance Learning "
     "untuk Prediksi Mutasi EGFR pada Whole Slide Image Lung Adenocarcinoma"
 )
-# Palet warna kontras tinggi untuk Dark Mode
-C_RES = "#F59E0B"   # Amber terang untuk ResNet50 + ABMIL
-C_VIT = "#38BDF8"   # Sky cyan terang untuk ViT-S/16 + ABMIL
-C_MUT = "#F87171"   # Coral merah untuk EGFR Mutant
-C_WT = "#64748B"    # Slate untuk Wild-Type
+C_RES = "#F59E0B"   # Amber terang — ResNet50 + ABMIL (Skenario 1)
+C_VIT = "#38BDF8"   # Sky cyan terang — ViT-S/16 + ABMIL (Skenario 2)
+C_MUT = "#F87171"   # Coral merah — EGFR Mutant
+C_WT = "#64748B"    # Slate — Wild-Type
 C_OK = "#34D399"    # Emerald hijau
 
 ROOT = Path(__file__).parent
 DATA = ROOT / "data" / "kasus.csv"
 SAMPLES_DIR = ROOT / "data" / "sample_patches"
 
+# ---------------------------------------------------------------------------
+# 4 SKENARIO PENGUJIAN RESMI SKRIPSI
+# ---------------------------------------------------------------------------
+OFFICIAL_SCENARIOS: dict[str, dict[str, Any]] = {
+    "1 · Baseline ResNet50 + ABMIL": {
+        "no": 1,
+        "title": "Evaluasi Baseline ResNet50 + ABMIL",
+        "prosedur": (
+            "ResNet50 frozen + ABMIL. Model dikembangkan pada development set 160 pasien menggunakan "
+            "Stratified 5-Fold Cross-Validation dan dievaluasi pada independent test set 40 pasien."
+        ),
+        "parameter": "AUC-ROC, akurasi, presisi, sensitivitas/recall, spesifisitas, F1-score, dan 95% bootstrap CI.",
+        "models_for_patient": ["resnet50"],
+        "page_key": "s1",
+    },
+    "2 · Penantang ViT-S/16 + ABMIL": {
+        "no": 2,
+        "title": "Evaluasi Penantang ViT-S/16 + ABMIL",
+        "prosedur": (
+            "ViT-S/16 frozen + ABMIL dengan data, fold, preprocessing, dan konfigurasi pelatihan "
+            "yang identik dengan Skenario 1."
+        ),
+        "parameter": "AUC-ROC, akurasi, presisi, sensitivitas/recall, spesifisitas, F1-score, dan 95% bootstrap CI.",
+        "models_for_patient": ["vits16"],
+        "page_key": "s2",
+    },
+    "3 · Komparatif & Uji Statistik": {
+        "no": 3,
+        "title": "Perbandingan Komparatif Langsung & Uji Signifikansi Statistik",
+        "prosedur": "Perbandingan probabilitas dan prediksi kelas kedua pipeline pada independent test set yang sama.",
+        "parameter": (
+            "Δ metrik, DeLong untuk AUC-ROC berpasangan, McNemar untuk kesalahan klasifikasi berpasangan, "
+            "dan 95% bootstrap CI."
+        ),
+        "models_for_patient": ["resnet50", "vits16"],
+        "page_key": "s3",
+    },
+    "4 · Profiling Efisiensi Komputasi": {
+        "no": 4,
+        "title": "Computational Profiling & Perbandingan Efisiensi Komputasi",
+        "prosedur": "Pengukuran pada lingkungan perangkat keras dan perangkat lunak yang sama dengan batch size yang sama.",
+        "parameter": (
+            "Total/trainable parameter, FLOPs, Peak VRAM, throughput ekstraksi (patch/detik), "
+            "dan latensi inferensi per WSI."
+        ),
+        "models_for_patient": ["resnet50", "vits16"],
+        "page_key": "s4",
+    },
+}
+
+SCENARIO_KEYS_LIST = list(OFFICIAL_SCENARIOS.keys())
+
 SAMPLE_CASES: dict[str, dict[str, str]] = {
-    "TCGA-55-A57B — EGFR Mutant (probabilitas tinggi di kedua model)": {
+    "TCGA-55-A57B (Mutant)": {
         "folder": "mutant_TCGA-55-A57B",
         "patient_id": "TCGA-55-A57B",
         "tss": "55 (83,3% Mutant di TCGA)",
         "true_label": "Mutant",
         "note": "Sampel 8 patch H&E asli pasien LUAD EGFR Mutant (site TSS 55).",
     },
-    "TCGA-50-5066 — EGFR Mutant test set (sensitif ambang 0,5 vs Youden)": {
+    "TCGA-50-5066 (Mutant · Test Set)": {
         "folder": "mutant_TCGA-50-5066",
         "patient_id": "TCGA-50-5066",
         "tss": "50",
         "true_label": "Mutant",
-        "note": "Sampel 8 patch H&E asli pasien Mutant held-out test set (negatif di 0,50; positif di Youden).",
+        "note": "Sampel 8 patch H&E asli pasien Mutant pada independent test set (terdeteksi Mutant pada ambang Youden).",
     },
-    "TCGA-67-6217 — EGFR Mutant (perbedaan keputusan antarmodel di 0,50)": {
+    "TCGA-67-6217 (Mutant · Diskordan)": {
         "folder": "mutant_TCGA-67-6217",
         "patient_id": "TCGA-67-6217",
         "tss": "67 (75,0% Mutant di TCGA)",
         "true_label": "Mutant",
         "note": "Sampel 8 patch H&E asli pasien EGFR Mutant (site TSS 67).",
     },
-    "TCGA-62-A46V — EGFR Wild-Type test set (konsisten Wild-Type)": {
+    "TCGA-62-A46V (Wild-Type · Test Set)": {
         "folder": "wildtype_TCGA-62-A46V",
         "patient_id": "TCGA-62-A46V",
         "tss": "62",
         "true_label": "Wild-Type",
-        "note": "Sampel 8 patch H&E asli pasien Wild-Type held-out test set.",
+        "note": "Sampel 8 patch H&E asli pasien Wild-Type pada independent test set.",
     },
 }
 
 SAMPLE_KEYS_LIST = list(SAMPLE_CASES.keys())
-
-SCENARIO_PRESETS: dict[str, dict[str, Any]] = {
-    "Skenario 1 · Standar Skripsi (τ = 0,50)": {
-        "thresh_mode": "Ambang utama skripsi (0,50)",
-        "tau_res": 0.500,
-        "tau_vit": 0.500,
-        "sample_idx": 0,
-        "desc": "Konfigurasi utama Bab IV (τ = 0,50): spesifisitas sangat tinggi (93–100%), sensitivitas konservatif.",
-    },
-    "Skenario 2 · Optimal Youden OOF (τ = 0,271 / 0,191)": {
-        "thresh_mode": "Ambang Youden OOF (ResNet50: 0,271 · ViT-S/16: 0,191)",
-        "tau_res": 0.271,
-        "tau_vit": 0.191,
-        "sample_idx": 1,
-        "desc": "Kalibrasi ambang indeks Youden OOF CV untuk memulihkan sensitivitas Mutant (contoh: TCGA-50-5066).",
-    },
-    "Skenario 3 · Skrining Sensitivitas ≥ 0,80 (τ = 0,254 / 0,106)": {
-        "thresh_mode": "Ambang sensitivitas tinggi OOF ≥ 0,80 (ResNet50: 0,254 · ViT-S/16: 0,106)",
-        "tau_res": 0.254,
-        "tau_vit": 0.106,
-        "sample_idx": 1,
-        "desc": "Mode skrining sensitivitas tinggi agar pasien Mutant tidak terlewat (Recall ViT-S/16 mencapai 0,80).",
-    },
-    "Skenario 4 · Uji Pasien Mutant Kuat (TCGA-55-A57B)": {
-        "thresh_mode": "Ambang utama skripsi (0,50)",
-        "tau_res": 0.500,
-        "tau_vit": 0.500,
-        "sample_idx": 0,
-        "desc": "Uji sampel EGFR Mutant dengan sinyal kuat — kedua model sepakat Mutant bahkan pada τ = 0,50.",
-    },
-    "Skenario 5 · Uji Pasien Mutant Borderline (TCGA-50-5066)": {
-        "thresh_mode": "Ambang Youden OOF (ResNet50: 0,271 · ViT-S/16: 0,191)",
-        "tau_res": 0.271,
-        "tau_vit": 0.191,
-        "sample_idx": 1,
-        "desc": "Kasus Mutant test set (P ~0,40–0,45): negatif semu di τ = 0,50, berhasil terdeteksi Mutant di ambang Youden.",
-    },
-    "Skenario 6 · Uji Pasien Wild-Type (TCGA-62-A46V)": {
-        "thresh_mode": "Ambang Youden OOF (ResNet50: 0,271 · ViT-S/16: 0,191)",
-        "tau_res": 0.271,
-        "tau_vit": 0.191,
-        "sample_idx": 3,
-        "desc": "Uji spesifisitas pasien Wild-Type test set — kedua model tetap konsisten Wild-Type pada ambang Youden.",
-    },
-    "Skenario Kustom · Eksplorasi Ambang Manual": {
-        "thresh_mode": "Ambang kustom",
-        "tau_res": 0.300,
-        "tau_vit": 0.250,
-        "sample_idx": 2,
-        "desc": "Atur nilai ambang τ ResNet50 dan ViT-S/16 secara bebas dari sidebar kiri.",
-    },
-}
 
 TSS_OPTIONS = [
     "Tidak diketahui / RS lokal",
@@ -217,7 +215,7 @@ TSS_OPTIONS = [
 
 
 # ---------------------------------------------------------------------------
-# Pemuat Data & Resource Model Ter-cache
+# Pemuat Data & Model Ter-cache
 # ---------------------------------------------------------------------------
 @st.cache_data
 def load_cases() -> pd.DataFrame:
@@ -258,31 +256,35 @@ def get_cached_macenko_ref() -> dict[str, Any]:
     return inf.load_macenko_reference()
 
 
-# ---------------------------------------------------------------------------
-# State Sesi Global
-# ---------------------------------------------------------------------------
 if "prediction_history" not in st.session_state:
     st.session_state["prediction_history"] = []
 if "last_prediction" not in st.session_state:
     st.session_state["last_prediction"] = None
-if "active_tau_res" not in st.session_state:
-    st.session_state["active_tau_res"] = 0.500
-if "active_tau_vit" not in st.session_state:
-    st.session_state["active_tau_vit"] = 0.500
-if "active_scenario_name" not in st.session_state:
-    st.session_state["active_scenario_name"] = list(SCENARIO_PRESETS.keys())[0]
-if "sb_sample_choice" not in st.session_state:
-    st.session_state["sb_sample_choice"] = SAMPLE_KEYS_LIST[0]
 
 
-def resolve_thresholds(mode_label: str, custom_val: float) -> dict[str, float]:
-    if mode_label.startswith("Ambang utama"):
-        return dict(inf.THRESHOLDS["utama"])
-    if mode_label.startswith("Ambang Youden"):
-        return dict(inf.THRESHOLDS["youden"])
-    if mode_label.startswith("Ambang sensitivitas"):
-        return dict(inf.THRESHOLDS["sens80"])
-    return {"resnet50": custom_val, "vits16": custom_val}
+# ---------------------------------------------------------------------------
+# Fungsi Utilitas Evaluasi Metrik & ROC
+# ---------------------------------------------------------------------------
+def compute_auc_mann_whitney(y_true: np.ndarray, probs: np.ndarray) -> float:
+    pos = probs[y_true == 1]
+    neg = probs[y_true == 0]
+    if len(pos) == 0 or len(neg) == 0:
+        return float("nan")
+    diff = pos[:, None] - neg[None, :]
+    return float(np.mean(np.where(diff > 0, 1.0, np.where(diff == 0, 0.5, 0.0))))
+
+
+def compute_roc_curve_df(y_true: np.ndarray, probs: np.ndarray, model_label: str) -> pd.DataFrame:
+    thresholds = np.concatenate([[1.01], np.sort(np.unique(probs))[::-1], [-0.01]])
+    n_pos = max(int((y_true == 1).sum()), 1)
+    n_neg = max(int((y_true == 0).sum()), 1)
+    rows = []
+    for t in thresholds:
+        pred = probs >= t
+        tpr = float(((pred) & (y_true == 1)).sum() / n_pos)
+        fpr = float(((pred) & (y_true == 0)).sum() / n_neg)
+        rows.append({"Model": model_label, "FPR (1 - Spesifisitas)": fpr, "TPR (Sensitivity)": tpr, "Ambang": float(np.clip(t, 0.0, 1.0))})
+    return pd.DataFrame(rows)
 
 
 def compute_binary_metrics(y_true: np.ndarray, probs: np.ndarray, tau: float) -> dict[str, Any]:
@@ -310,10 +312,41 @@ def compute_binary_metrics(y_true: np.ndarray, probs: np.ndarray, tau: float) ->
     }
 
 
+def compute_per_fold_table(cv_df: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for f, g in cv_df.groupby("fold"):
+        y = g["label"].to_numpy(dtype=int)
+        p = g["prob_mutant"].to_numpy(dtype=float)
+        auc_f = compute_auc_mann_whitney(y, p)
+        bm = compute_binary_metrics(y, p, 0.50)
+        prec_s = f"{bm['Precision']:.3f}".replace(".", ",") if not np.isnan(bm["Precision"]) else "n/a"
+        rows.append({
+            "Fold": f"Fold {int(f)}",
+            "Pasien (Mutant/WT)": f"{len(y)} ({int((y == 1).sum())}/{int((y == 0).sum())})",
+            "AUC-ROC": round(auc_f, 3),
+            "Akurasi": round(bm["Akurasi"], 3),
+            "Presisi": prec_s,
+            "Sensitivity": round(bm["Sensitivity"], 3),
+            "Spesifisitas": round(bm["Spesifisitas"], 3),
+            "F1-Score": round(bm["F1"], 3),
+        })
+    return pd.DataFrame(rows)
+
+
+def resolve_thresholds(mode_label: str, custom_val: float) -> dict[str, float]:
+    if mode_label.startswith("Ambang utama"):
+        return dict(inf.THRESHOLDS["utama"])
+    if mode_label.startswith("Ambang Youden"):
+        return dict(inf.THRESHOLDS["youden"])
+    if mode_label.startswith("Ambang sensitivitas"):
+        return dict(inf.THRESHOLDS["sens80"])
+    return {"resnet50": custom_val, "vits16": custom_val}
+
+
 def append_history_record(record: dict[str, Any], n_patches: int) -> None:
     hist_row: dict[str, Any] = {
         "Waktu": record["timestamp"],
-        "Skenario": record.get("scenario_tag", "Manual"),
+        "Konteks": record.get("scenario_tag", "Manual"),
         "ID pasien": record["patient_id"],
         "Nama/Inisial": record["patient_name"],
         "Usia": record["age"],
@@ -383,7 +416,7 @@ def run_sample_case_prediction(
     append_history_record(record, len(prep_res.patches))
 
 
-def render_hero(badge_text: str = "Dark Edition · Skripsi Sistem Informasi UTM") -> None:
+def render_hero(badge_text: str = "Skripsi Sistem Informasi · Universitas Trunodjoyo Madura") -> None:
     st.html(f"""
     <div class="hero-dark">
       <span class="hero-eyebrow">{badge_text}</span>
@@ -393,30 +426,210 @@ def render_hero(badge_text: str = "Dark Edition · Skripsi Sistem Informasi UTM"
       <div class="hero-chips">
         <span class="hero-chip">200 Pasien TCGA-LUAD</span>
         <span class="hero-chip">11,58 Juta Patch (224×224)</span>
-        <span class="hero-chip">Otsu + Macenko + Frozen Backbone</span>
-        <span class="hero-chip">Prediksi Pasien &amp; Uji Skenario Live</span>
-        <span class="hero-chip">Prototipe Penelitian · Bukan Alat Diagnosis</span>
+        <span class="hero-chip">4 Skenario Pengujian Resmi</span>
+        <span class="hero-chip">Prediksi Pasien Interaktif</span>
+        <span class="hero-chip">Hasil Penelitian · Bukan Alat Diagnosis</span>
       </div>
     </div>
     """)
 
 
 # ===========================================================================
+# KOMPONEN SKENARIO 1 & SKENARIO 2 (EVALUASI INDIVIDUAL MODEL)
+# ===========================================================================
+def render_single_model_scenario(model_key: str) -> None:
+    is_res = model_key == "resnet50"
+    scen_no = 1 if is_res else 2
+    color_m = C_RES if is_res else C_VIT
+    model_name = inf.MODEL_LABELS[model_key]
+    scen_meta = OFFICIAL_SCENARIOS[SCENARIO_KEYS_LIST[0 if is_res else 1]]
+
+    # Angka resmi naskah Bab IV
+    official = (
+        {
+            "cv_mean_sd": "0,724 ± 0,171",
+            "oof_auc_ci": "0,729 (0,637–0,813)",
+            "oof_auprc_ci": "0,524 (0,404–0,673)",
+            "oof_rec_spec": "0,250 / 0,958",
+            "test_auc": "0,673",
+            "test_auc_ci": "0,483–0,850",
+            "test_auprc": "0,382",
+            "test_acc": "0,750 (0,600–0,875)",
+            "test_prec": "0,500 (0,000–1,000)",
+            "test_rec": "0,200 (0,000–0,500)",
+            "test_spec": "0,933 (0,833–1,000)",
+            "test_f1": "0,286 (0,000–0,600)",
+            "backbone_desc": "ResNet50 ImageNet-1K V1 Frozen (2048-D → Proyeksi 512-D)",
+            "epochs_trained": "20 epoch (lr = 1e-4, weight_decay = 1e-4, dropout = 0,25)",
+        }
+        if is_res
+        else {
+            "cv_mean_sd": "0,785 ± 0,099",
+            "oof_auc_ci": "0,743 (0,659–0,825)",
+            "oof_auprc_ci": "0,446 (0,361–0,603)",
+            "oof_rec_spec": "0,275 / 0,908",
+            "test_auc": "0,610",
+            "test_auc_ci": "0,400–0,803",
+            "test_auprc": "0,391",
+            "test_acc": "0,750 (0,600–0,875)",
+            "test_prec": "n/a (0 prediksi positif @0,50)",
+            "test_rec": "0,000 (0,000–0,000)",
+            "test_spec": "1,000 (1,000–1,000)",
+            "test_f1": "0,000 (0,000–0,000)",
+            "backbone_desc": "ViT-S/16 timm augreg_in1k Frozen (384-D CLS → Proyeksi 512-D)",
+            "epochs_trained": "11 epoch (lr = 1e-4, weight_decay = 1e-4, dropout = 0,25)",
+        }
+    )
+
+    st.subheader(f"Skenario {scen_no}: {scen_meta['title']}", icon=":material/looks_one:" if is_res else ":material/looks_two:")
+    with st.container(border=True):
+        st.markdown(
+            f":blue-badge[:material/science: Skenario Pengujian {scen_no}] "
+            f":violet-badge[:material/memory: {official['backbone_desc']}]"
+        )
+        st.markdown(f"**Prosedur utama:** {scen_meta['prosedur']}")
+        st.caption(f"**Parameter / target analisis:** {scen_meta['parameter']} · **Konfigurasi final:** {official['epochs_trained']}")
+
+    with st.grid(4, gap="medium"):
+        st.metric("AUC-ROC CV (5-Fold)", official["cv_mean_sd"], "Development set (160 pasien)", delta_color="off", border=True)
+        st.metric("AUC-ROC Pooled OOF", official["oof_auc_ci"].split(" ")[0], f"CI 95%: {official['oof_auc_ci'].split(' ')[1]}", delta_color="off", border=True)
+        st.metric("AUC-ROC Test Set", official["test_auc"], f"CI 95%: {official['test_auc_ci']}", delta_color="off", border=True)
+        st.metric("AUPRC Test Set", official["test_auprc"], "Independent test set (40 pasien)", delta_color="off", border=True)
+
+    # ---- Bagian A: Stratified 5-Fold Cross Validation (160 Pasien)
+    cv_all = load_cohort_predictions("cv")
+    cv_sub = cv_all[cv_all["model_key"] == model_key]
+    with st.container(border=True):
+        st.markdown(f"#### A. Tahap pengembangan — Stratified 5-Fold Cross-Validation (160 pasien)")
+        if not cv_sub.empty:
+            fold_tbl = compute_per_fold_table(cv_sub)
+            c_f1, c_f2 = st.columns([1.25, 1], gap="medium")
+            with c_f1:
+                st.dataframe(fold_tbl, hide_index=True, width="stretch")
+                st.caption(
+                    f"**Ringkasan OOF (160 pasien):** AUC-ROC rerata `{official['cv_mean_sd']}` · "
+                    f"AUC OOF `{official['oof_auc_ci']}` · AUPRC OOF `{official['oof_auprc_ci']}` · "
+                    f"Recall/Spesifisitas OOF `{official['oof_rec_spec']}`."
+                )
+            with c_f2:
+                st.altair_chart(
+                    alt.Chart(fold_tbl)
+                    .mark_bar(color=color_m, cornerRadiusTopLeft=5, cornerRadiusTopRight=5, size=38)
+                    .encode(
+                        x=alt.X("Fold:N", title=None, axis=alt.Axis(labelAngle=0)),
+                        y=alt.Y("AUC-ROC:Q", scale=alt.Scale(domain=[0, 1]), title="AUC-ROC Validasi"),
+                        tooltip=["Fold", "Pasien (Mutant/WT)", alt.Tooltip("AUC-ROC:Q", format=".3f"), "Akurasi", "Sensitivity", "Spesifisitas"],
+                    )
+                    .properties(height=230),
+                    width="stretch",
+                )
+
+    # ---- Bagian B: Independent Held-out Test Set (40 Pasien)
+    test_all = load_cohort_predictions("test")
+    test_sub = test_all[test_all["model_key"] == model_key]
+    with st.container(border=True):
+        st.markdown(f"#### B. Evaluasi akhir — Independent Test Set (40 pasien: 10 Mutant, 30 Wild-Type)")
+        tau_sim = st.slider(
+            f"Simulasi ambang keputusan τ pada {model_name} (default naskah = 0,500; Youden OOF = {inf.THRESHOLDS['youden'][model_key]:.3f})",
+            min_value=0.05,
+            max_value=0.95,
+            value=0.50,
+            step=0.005,
+            format="%.3f",
+            key=f"tau_slider_{model_key}",
+        )
+        y_te = test_sub["label"].to_numpy(dtype=int)
+        p_te = test_sub["prob_mutant"].to_numpy(dtype=float)
+        bm_te = compute_binary_metrics(y_te, p_te, tau_sim)
+        prec_live = f"{bm_te['Precision']:.3f}".replace(".", ",") if not np.isnan(bm_te["Precision"]) else "n/a"
+
+        met_df = pd.DataFrame([
+            {"Parameter Evaluasi": "AUC-ROC", "Hasil Utama (τ = 0,50 & 95% Bootstrap CI)": f"{official['test_auc']} ({official['test_auc_ci']})", f"Simulasi Aktif (τ = {tau_sim:.3f})": official["test_auc"]},
+            {"Parameter Evaluasi": "Akurasi", "Hasil Utama (τ = 0,50 & 95% Bootstrap CI)": official["test_acc"], f"Simulasi Aktif (τ = {tau_sim:.3f})": f"{bm_te['Akurasi']:.3f}".replace(".", ",")},
+            {"Parameter Evaluasi": "Presisi (Precision)", "Hasil Utama (τ = 0,50 & 95% Bootstrap CI)": official["test_prec"], f"Simulasi Aktif (τ = {tau_sim:.3f})": prec_live},
+            {"Parameter Evaluasi": "Sensitivitas / Recall", "Hasil Utama (τ = 0,50 & 95% Bootstrap CI)": official["test_rec"], f"Simulasi Aktif (τ = {tau_sim:.3f})": f"{bm_te['Sensitivity']:.3f}".replace(".", ",")},
+            {"Parameter Evaluasi": "Spesifisitas", "Hasil Utama (τ = 0,50 & 95% Bootstrap CI)": official["test_spec"], f"Simulasi Aktif (τ = {tau_sim:.3f})": f"{bm_te['Spesifisitas']:.3f}".replace(".", ",")},
+            {"Parameter Evaluasi": "F1-Score", "Hasil Utama (τ = 0,50 & 95% Bootstrap CI)": official["test_f1"], f"Simulasi Aktif (τ = {tau_sim:.3f})": f"{bm_te['F1']:.3f}".replace(".", ",")},
+            {"Parameter Evaluasi": "TP / FN / TN / FP", "Hasil Utama (τ = 0,50 & 95% Bootstrap CI)": "2 / 8 / 28 / 2" if is_res else "0 / 10 / 30 / 0", f"Simulasi Aktif (τ = {tau_sim:.3f})": f"{bm_te['TP']} / {bm_te['FN']} / {bm_te['TN']} / {bm_te['FP']}"},
+        ])
+        st.dataframe(met_df, hide_index=True, width="stretch")
+
+        v1, v2 = st.columns(2, gap="medium")
+        with v1:
+            st.markdown("**Kurva ROC pada independent test set**")
+            roc_df = compute_roc_curve_df(y_te, p_te, model_name)
+            diag_df = pd.DataFrame({"x": [0.0, 1.0], "y": [0.0, 1.0]})
+            roc_line = (
+                alt.Chart(roc_df)
+                .mark_line(color=color_m, strokeWidth=2.8, interpolate="step-after")
+                .encode(
+                    x=alt.X("FPR (1 - Spesifisitas):Q", scale=alt.Scale(domain=[0, 1])),
+                    y=alt.Y("TPR (Sensitivity):Q", scale=alt.Scale(domain=[0, 1])),
+                    tooltip=[alt.Tooltip("FPR (1 - Spesifisitas):Q", format=".3f"), alt.Tooltip("TPR (Sensitivity):Q", format=".3f"), alt.Tooltip("Ambang:Q", format=".3f")],
+                )
+            )
+            diag_line = alt.Chart(diag_df).mark_line(color="#64748B", strokeDash=[5, 5]).encode(x="x:Q", y="y:Q")
+            st.altair_chart((diag_line + roc_line).properties(height=240), width="stretch")
+
+        with v2:
+            st.markdown(f"**Confusion Matrix pada τ = `{tau_sim:.3f}`**")
+            cm_df = pd.DataFrame([
+                {"Aktual": "Mutant (1)", "Prediksi": "Pred: Mutant", "Jumlah": bm_te["TP"], "Tipe": "TP"},
+                {"Aktual": "Mutant (1)", "Prediksi": "Pred: Wild-Type", "Jumlah": bm_te["FN"], "Tipe": "FN"},
+                {"Aktual": "Wild-Type (0)", "Prediksi": "Pred: Mutant", "Jumlah": bm_te["FP"], "Tipe": "FP"},
+                {"Aktual": "Wild-Type (0)", "Prediksi": "Pred: Wild-Type", "Jumlah": bm_te["TN"], "Tipe": "TN"},
+            ])
+            cm_df["Label sel"] = cm_df["Tipe"] + ": " + cm_df["Jumlah"].astype(str)
+            base_cm = alt.Chart(cm_df).encode(
+                x=alt.X("Prediksi:N", title="Prediksi model", axis=alt.Axis(labelAngle=0)),
+                y=alt.Y("Aktual:N", title="Label aktual"),
+            )
+            rect = base_cm.mark_rect(cornerRadius=8, stroke="#0B1120", strokeWidth=3).encode(
+                color=alt.Color("Jumlah:Q", scale=alt.Scale(range=["#131C31", "#B45309" if is_res else "#1D4ED8"]), legend=None),
+                tooltip=["Aktual", "Prediksi", "Tipe", "Jumlah"],
+            )
+            txt = base_cm.mark_text(fontSize=15, fontWeight="bold", color="#F8FAFC").encode(text="Label sel:N")
+            st.altair_chart((rect + txt).properties(height=240), width="stretch")
+
+
+# ===========================================================================
 # DEFINISI HALAMAN-HALAMAN APLIKASI
 # ===========================================================================
 def page_dashboard() -> None:
-    render_hero("Overview & Ringkasan Eksekutif")
+    render_hero("Ringkasan Eksekutif & Matriks 4 Skenario Pengujian")
 
     with st.grid(4, gap="medium"):
         st.metric("Pasien TCGA-LUAD", "200", "50 Mutant · 150 Wild-Type", delta_color="off", border=True)
         st.metric("Total patch jaringan", "11,58 Juta", "224×224 px · 40× (0,25 µm/px)", delta_color="off", border=True)
-        st.metric("AUC uji ResNet50", "0,673", "CI 95%: 0,483–0,850", delta_color="off", border=True)
-        st.metric("AUC uji ViT-S/16", "0,610", "Parameter −68% · VRAM −60%", delta_color="off", border=True)
+        st.metric("Skenario 1 · ResNet50", "AUC 0,673", "CI 95%: 0,483–0,850", delta_color="off", border=True)
+        st.metric("Skenario 2 · ViT-S/16", "AUC 0,610", "Parameter −68% · VRAM −60%", delta_color="off", border=True)
+
+    with st.container(border=True):
+        st.subheader("Desain 4 skenario pengujian penelitian", icon=":material/fact_check:")
+        scen_table = pd.DataFrame([
+            {
+                "No.": v["no"],
+                "Skenario": v["title"],
+                "Prosedur Utama": v["prosedur"],
+                "Parameter / Target Analisis": v["parameter"],
+            }
+            for v in OFFICIAL_SCENARIOS.values()
+        ])
+        st.dataframe(scen_table, hide_index=True, width="stretch")
+        with st.container(horizontal=True):
+            if st.button("Buka Skenario 1 (ResNet50)", icon=":material/looks_one:", key="go_s1"):
+                st.switch_page(pg_s1)
+            if st.button("Buka Skenario 2 (ViT-S/16)", icon=":material/looks_two:", key="go_s2"):
+                st.switch_page(pg_s2)
+            if st.button("Buka Skenario 3 (Komparatif)", icon=":material/looks_3:", key="go_s3"):
+                st.switch_page(pg_s3)
+            if st.button("Buka Skenario 4 (Efisiensi)", icon=":material/looks_4:", key="go_s4"):
+                st.switch_page(pg_s4)
 
     c_left, c_right = st.columns([1.25, 1], gap="medium")
     with c_left:
         with st.container(border=True):
-            st.subheader("Arsitektur pipeline penelitian", icon=":material/account_tree:")
+            st.subheader("Pipeline & temuan utama", icon=":material/account_tree:")
             st.markdown(
                 ":blue-badge[:material/image: 1. WSI 40×] → "
                 ":green-badge[:material/filter_center_focus: 2. Deteksi Otsu] → "
@@ -426,15 +639,16 @@ def page_dashboard() -> None:
                 ":red-badge[:material/hub: 6. Proyeksi 512-D + ABMIL]"
             )
             st.markdown("""
-- **Tidak ada perbedaan signifikan** antara kedua model pada *held-out test set* (uji DeLong `p = 0,645`; McNemar `p = 1,000`).
-- **Efek ketimpangan kelas (1:3):** pada ambang standar `0,50`, sensitivitas sangat rendah (ResNet50 `0,20`; ViT-S/16 `0,00`), sedangkan kalibrasi ambang **Youden / Sensitivitas OOF ≥ 0,80** meningkatkan deteksi Mutant secara bermakna.
-- **Keunggulan efisiensi ViT-S/16:** memangkas parameter terlatih sebesar **68%** (`0,39M` vs `1,25M`), pemakaian VRAM inferensi **−60%**, dan latensi per WSI **−22%**.
-- **Kewaspadaan ilmiah:** *baseline* non-morfologis (jumlah patch & kode institusi TSS) mencapai AUC setara model (`0,677–0,700`), mengindikasikan adanya faktor perancu *site*.
+- **Skenario 1 & 2 (Evaluasi Individual):** Pada *development set* (5-fold CV), ViT-S/16 mencapai rerata AUC `0,785 ± 0,099` dan ResNet50 `0,724 ± 0,171`. Pada *independent test set* (40 pasien), ResNet50 mencapai AUC `0,673` dan ViT-S/16 `0,610`.
+- **Skenario 3 (Komparatif & Uji Statistik):** Selisih `ΔAUC = −0,063` tidak signifikan secara statistik (DeLong `p = 0,645`; McNemar `p = 1,000`).
+- **Skenario 4 (Profiling Komputasi):** ViT-S/16 + ABMIL jauh lebih ringan dengan parameter terlatih **−68%**, *Peak VRAM* inferensi **−60%**, throughput ekstraksi **+33%**, dan latensi per WSI **−22%**.
 """)
+            if st.button("Input & prediksi data pasien baru", type="primary", icon=":material/biotech:", key="dash_go_pred"):
+                st.switch_page(pg_prediksi)
 
     with c_right:
         with st.container(border=True):
-            st.subheader("Perbandingan performa utama", icon=":material/leaderboard:")
+            st.subheader("Ringkasan metrik Skenario 1 vs 2", icon=":material/leaderboard:")
             ov_df = pd.DataFrame({
                 "Model": ["ResNet50 + ABMIL"] * 4 + ["ViT-S/16 + ABMIL"] * 4,
                 "Metrik": ["AUC CV (Dev)", "AUC Test", "Spesifisitas Test", "Recall Test (@0,5)"] * 2,
@@ -454,36 +668,229 @@ def page_dashboard() -> None:
                     ),
                     tooltip=["Model", "Metrik", alt.Tooltip("Skor:Q", format=".3f")],
                 )
-                .properties(height=255),
+                .properties(height=275),
                 width="stretch",
             )
 
-    q1, q2 = st.columns(2, gap="medium")
-    with q1:
+
+def page_skenario_1() -> None:
+    render_single_model_scenario("resnet50")
+
+
+def page_skenario_2() -> None:
+    render_single_model_scenario("vits16")
+
+
+def page_skenario_3() -> None:
+    scen_meta = OFFICIAL_SCENARIOS[SCENARIO_KEYS_LIST[2]]
+    st.subheader(f"Skenario 3: {scen_meta['title']}", icon=":material/looks_3:")
+    with st.container(border=True):
+        st.markdown(":blue-badge[:material/science: Skenario Pengujian 3] :orange-badge[Independent Test Set · 40 Pasien]")
+        st.markdown(f"**Prosedur utama:** {scen_meta['prosedur']}")
+        st.caption(f"**Parameter / target analisis:** {scen_meta['parameter']}")
+
+    with st.grid(4, gap="medium"):
+        st.metric("Selisih Δ AUC-ROC", "−0,063", "CI 95%: −0,333 s/d +0,200", delta_color="off", border=True)
+        st.metric("Uji DeLong (AUC)", "p = 0,645", "z = −0,461 (Tidak signifikan)", delta_color="off", border=True)
+        st.metric("Uji McNemar (Klasifikasi)", "p = 1,000", "Diskordan seimbang (2 vs 2)", delta_color="off", border=True)
+        st.metric("Selisih Δ Akurasi", "+0,000", "CI 95%: −0,10 s/d +0,10", delta_color="off", border=True)
+
+    # Tabel resmi Δ metrik & uji signifikansi
+    with st.container(border=True):
+        st.markdown("#### A. Perbandingan komparatif metrik & uji signifikansi berpasangan (Δ = ViT-S/16 − ResNet50)")
+        comp_tbl = pd.DataFrame({
+            "Metrik": ["AUC-ROC", "Akurasi", "Sensitivitas / Recall", "Spesifisitas", "F1-Score"],
+            "ResNet50 + ABMIL (Skenario 1)": ["0,673 (0,483–0,850)", "0,750", "0,200", "0,933", "0,286"],
+            "ViT-S/16 + ABMIL (Skenario 2)": ["0,610 (0,400–0,803)", "0,750", "0,000", "1,000", "0,000"],
+            "Δ Metrik (95% Paired Bootstrap CI)": [
+                "−0,063 (−0,333; +0,200)",
+                "+0,000 (−0,10; +0,10)",
+                "−0,200 (−0,50; +0,00)",
+                "+0,067 (+0,00; +0,17)",
+                "−0,286 (−0,57; +0,00)",
+            ],
+            "Uji Statistik Berpasangan": ["DeLong p = 0,645 (z = −0,461)", "McNemar p = 1,000", "Bootstrap berpasangan", "Bootstrap berpasangan", "Bootstrap berpasangan"],
+        })
+        st.dataframe(comp_tbl, hide_index=True, width="stretch")
+        st.info(
+            "Dengan hanya 10 pasien Mutant pada independent test set, daya uji statistik rendah: nilai p > 0,05 berarti tidak cukup bukti adanya perbedaan signifikan, bukan bukti kesetaraan kedua arsitektur.",
+            title="Catatan interpretasi statistik",
+            icon=":material/info:",
+        )
+
+    test_df = load_cohort_predictions("test")
+    if not test_df.empty:
+        r_df = test_df[test_df["model_key"] == "resnet50"]
+        v_df = test_df[test_df["model_key"] == "vits16"]
+        merged = r_df[["patient", "label", "Status asli", "prob_mutant", "pred"]].merge(
+            v_df[["patient", "prob_mutant", "pred"]],
+            on="patient",
+            suffixes=("_res", "_vit"),
+        )
+
+        c_roc, c_mc = st.columns(2, gap="medium")
+        with c_roc:
+            with st.container(border=True):
+                st.markdown("#### B. Kurva ROC berpasangan (40 pasien test set)")
+                roc_both = pd.concat([
+                    compute_roc_curve_df(r_df["label"].to_numpy(int), r_df["prob_mutant"].to_numpy(float), "ResNet50 + ABMIL (AUC 0,673)"),
+                    compute_roc_curve_df(v_df["label"].to_numpy(int), v_df["prob_mutant"].to_numpy(float), "ViT-S/16 + ABMIL (AUC 0,610)"),
+                ], ignore_index=True)
+                diag = alt.Chart(pd.DataFrame({"x": [0.0, 1.0], "y": [0.0, 1.0]})).mark_line(color="#64748B", strokeDash=[5, 5]).encode(x="x:Q", y="y:Q")
+                curves = (
+                    alt.Chart(roc_both)
+                    .mark_line(strokeWidth=2.6, interpolate="step-after")
+                    .encode(
+                        x=alt.X("FPR (1 - Spesifisitas):Q", scale=alt.Scale(domain=[0, 1])),
+                        y=alt.Y("TPR (Sensitivity):Q", scale=alt.Scale(domain=[0, 1])),
+                        color=alt.Color(
+                            "Model:N",
+                            scale=alt.Scale(
+                                domain=["ResNet50 + ABMIL (AUC 0,673)", "ViT-S/16 + ABMIL (AUC 0,610)"],
+                                range=[C_RES, C_VIT],
+                            ),
+                            legend=alt.Legend(orient="top", title=None),
+                        ),
+                        tooltip=["Model", alt.Tooltip("FPR (1 - Spesifisitas):Q", format=".3f"), alt.Tooltip("TPR (Sensitivity):Q", format=".3f")],
+                    )
+                )
+                st.altair_chart((diag + curves).properties(height=255), width="stretch")
+
+        with c_mc:
+            with st.container(border=True):
+                st.markdown("#### C. Tabel kontingensi McNemar (kebenaran prediksi @0,50)")
+                r_correct = merged["pred_res"] == merged["label"]
+                v_correct = merged["pred_vit"] == merged["label"]
+                n11 = int((r_correct & v_correct).sum())
+                n10 = int((r_correct & ~v_correct).sum())
+                n01 = int((~r_correct & v_correct).sum())
+                n00 = int((~r_correct & ~v_correct).sum())
+                mc_df = pd.DataFrame([
+                    {"ResNet50": "ResNet50 Benar", "ViT-S/16": "ViT-S/16 Benar", "Jumlah": n11, "Ket": f" Keduanya Benar: {n11}"},
+                    {"ResNet50": "ResNet50 Benar", "ViT-S/16": "ViT-S/16 Salah", "Jumlah": n10, "Ket": f"Hanya ResNet Benar (b): {n10}"},
+                    {"ResNet50": "ResNet50 Salah", "ViT-S/16": "ViT-S/16 Benar", "Jumlah": n01, "Ket": f"Hanya ViT Benar (c): {n01}"},
+                    {"ResNet50": "ResNet50 Salah", "ViT-S/16": "ViT-S/16 Salah", "Jumlah": n00, "Ket": f"Keduanya Salah: {n00}"},
+                ])
+                base_m = alt.Chart(mc_df).encode(
+                    x=alt.X("ViT-S/16:N", title="Keputusan ViT-S/16 + ABMIL", axis=alt.Axis(labelAngle=0)),
+                    y=alt.Y("ResNet50:N", title="Keputusan ResNet50 + ABMIL"),
+                )
+                rect_m = base_m.mark_rect(cornerRadius=8, stroke="#0B1120", strokeWidth=3).encode(
+                    color=alt.Color("Jumlah:Q", scale=alt.Scale(range=["#131C31", "#2563EB"]), legend=None),
+                    tooltip=["ResNet50", "ViT-S/16", "Jumlah"],
+                )
+                txt_m = base_m.mark_text(fontSize=13, fontWeight="bold", color="#F8FAFC").encode(text="Ket:N")
+                st.altair_chart((rect_m + txt_m).properties(height=255), width="stretch")
+
         with st.container(border=True):
-            st.markdown("**:material/biotech: Simulasi & prediksi data pasien baru**")
-            st.caption(
-                "Input identitas pasien dan unggah citra H&E (patch 224×224, potongan jaringan WSI, atau .h5) "
-                "untuk memprediksi EGFR Mutant vs Wild-Type lengkap dengan visualisasi atensi patch."
+            st.markdown("#### D. Sebaran probabilitas berpasangan per pasien pada independent test set")
+            sc_chart = (
+                alt.Chart(merged)
+                .mark_circle(size=95, opacity=0.88, stroke="#0B1120", strokeWidth=1)
+                .encode(
+                    x=alt.X("prob_mutant_res:Q", scale=alt.Scale(domain=[0, 1]), title="P(Mutant) ResNet50 + ABMIL"),
+                    y=alt.Y("prob_mutant_vit:Q", scale=alt.Scale(domain=[0, 1]), title="P(Mutant) ViT-S/16 + ABMIL"),
+                    color=alt.Color(
+                        "Status asli:N",
+                        scale=alt.Scale(domain=["Wild-Type", "Mutant"], range=[C_WT, C_MUT]),
+                        legend=alt.Legend(orient="top", title="Status EGFR Aktual"),
+                    ),
+                    tooltip=[
+                        "patient",
+                        "Status asli",
+                        alt.Tooltip("prob_mutant_res:Q", title="P(Mutant) ResNet50", format=".4f"),
+                        alt.Tooltip("prob_mutant_vit:Q", title="P(Mutant) ViT-S/16", format=".4f"),
+                    ],
+                )
             )
-            if st.button("Buka halaman prediksi pasien", type="primary", icon=":material/arrow_forward:", key="dash_go_pred"):
-                st.switch_page(pg_prediksi)
-    with q2:
-        with st.container(border=True):
-            st.markdown("**:material/tune: Laboratorium uji skenario & ambang keputusan**")
-            st.caption(
-                "Eksplorasi dampak perubahan ambang probabilitas τ secara langsung pada 40 pasien test set & 160 pasien CV, "
-                "atau jalankan 6 skenario uji langsung dari sidebar kiri."
+            vline = alt.Chart(pd.DataFrame({"x": [0.5]})).mark_rule(color=C_RES, strokeDash=[5, 4]).encode(x="x:Q")
+            hline = alt.Chart(pd.DataFrame({"y": [0.5]})).mark_rule(color=C_VIT, strokeDash=[5, 4]).encode(y="y:Q")
+            st.altair_chart((sc_chart + vline + hline).properties(height=290), width="stretch")
+
+            with st.expander("Lihat daftar 4 pasien diskordan & tabel probabilitas seluruh 40 pasien test set"):
+                disc = merged[merged["pred_res"] != merged["pred_vit"]].copy()
+                st.caption("4 pasien dengan prediksi kelas berbeda antara ResNet50 dan ViT-S/16 pada ambang 0,50 (2 Mutant benar di ResNet50; 2 Wild-Type benar di ViT-S/16):")
+                st.dataframe(disc, hide_index=True, width="stretch")
+                st.caption("Tabel lengkap 40 pasien independent test set:")
+                st.dataframe(merged, hide_index=True, width="stretch")
+
+
+def page_skenario_4() -> None:
+    scen_meta = OFFICIAL_SCENARIOS[SCENARIO_KEYS_LIST[3]]
+    st.subheader(f"Skenario 4: {scen_meta['title']}", icon=":material/looks_4:")
+    with st.container(border=True):
+        st.markdown(":blue-badge[:material/speed: Skenario Pengujian 4] :green-badge[NVIDIA L4 · FP16 · Batch Size 128]")
+        st.markdown(f"**Prosedur utama:** {scen_meta['prosedur']}")
+        st.caption(f"**Parameter / target analisis:** {scen_meta['parameter']}")
+
+    with st.grid(4, gap="medium"):
+        st.metric("Trainable parameter ViT", "0,39 Juta", "-68,3% vs ResNet50 (1,25M)", delta_color="normal", border=True)
+        st.metric("Peak VRAM inferensi ViT", "0,74 GB", "-59,8% vs ResNet50 (1,84 GB)", delta_color="normal", border=True)
+        st.metric("Throughput ekstraksi ViT", "1.914 patch/dtk", "+32,9% vs ResNet50 (1.440)", delta_color="normal", border=True)
+        st.metric("Latensi inferensi per WSI", "30,98 detik", "-22,3% vs ResNet50 (39,85 dtk)", delta_color="normal", border=True)
+
+    ef = pd.DataFrame({
+        "Parameter Profiling": [
+            "Total parameter pipeline (Backbone beku + ABMIL)",
+            "Parameter backbone beku (Frozen)",
+            "Parameter terlatih / Trainable (Proyeksi + ABMIL)",
+            "FLOPs backbone per patch 224×224 (GFLOPs)",
+            "Peak VRAM inferensi ekstraksi (GB)",
+            "Peak VRAM pelatihan ABMIL (GB)",
+            "Throughput ekstraksi fitur (patch/detik)",
+            "Latensi inferensi rata-rata per WSI (detik)",
+        ],
+        "ResNet50 + ABMIL": ["24,75 Juta (24.754.627)", "23,51 Juta", "1,25 Juta (1.246.595)", "8,17", "1,84", "1,16", "1.440", "39,85"],
+        "ViT-S/16 + ABMIL": ["22,06 Juta (22.060.291)", "21,67 Juta", "0,39 Juta (394.627)", "9,20", "0,74", "0,76", "1.914", "30,98"],
+        "Selisih (ViT-S/16 terhadap ResNet50)": ["−10,9%", "−7,8%", "−68,3%", "+12,6%", "−59,8%", "−34,5%", "+32,9%", "−22,3%"],
+    })
+    ef_num = pd.DataFrame({
+        "Metrik": [
+            "Total parameter (juta)",
+            "Trainable parameter (juta)",
+            "FLOPs per patch (G)",
+            "Peak VRAM inferensi (GB)",
+            "Peak VRAM pelatihan (GB)",
+            "Throughput (patch/detik)",
+            "Latensi per WSI (detik)",
+        ],
+        "ResNet50 + ABMIL": [24.75, 1.25, 8.17, 1.84, 1.16, 1440.0, 39.85],
+        "ViT-S/16 + ABMIL": [22.06, 0.39, 9.20, 0.74, 0.76, 1914.0, 30.98],
+    })
+
+    with st.container(border=True):
+        st.markdown("#### Tabel hasil computational profiling pada lingkungan identik")
+        st.dataframe(ef, hide_index=True, width="stretch")
+
+        pick = st.selectbox("Pilih parameter efisiensi untuk divisualisasikan", ef_num["Metrik"], index=1, key="ef_pick")
+        r = ef_num[ef_num["Metrik"] == pick].iloc[0]
+        g = pd.DataFrame({
+            "Model": ["ResNet50 + ABMIL", "ViT-S/16 + ABMIL"],
+            "Nilai": [float(r["ResNet50 + ABMIL"]), float(r["ViT-S/16 + ABMIL"])],
+        })
+        st.altair_chart(
+            alt.Chart(g)
+            .mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6, size=76)
+            .encode(
+                x=alt.X("Model:N", title=None, axis=alt.Axis(labelAngle=0)),
+                y=alt.Y("Nilai:Q", title=pick),
+                color=alt.Color("Model:N", scale=alt.Scale(domain=["ResNet50 + ABMIL", "ViT-S/16 + ABMIL"], range=[C_RES, C_VIT]), legend=None),
+                tooltip=["Model", alt.Tooltip("Nilai:Q", format=",.2f")],
             )
-            if st.button("Buka laboratorium uji skenario", icon=":material/science:", key="dash_go_lab"):
-                st.switch_page(pg_skenario)
+            .properties(height=265),
+            width="stretch",
+        )
+        st.caption(
+            "Catatan: Penghematan parameter terlatih sebesar 68,3% berasal dari dimensi embedding ViT-S/16 (384-D → 512-D) "
+            "yang jauh lebih ringkas dibandingkan ResNet50 (2048-D → 512-D), sehingga juga memperkecil ukuran penyimpanan fitur di disk."
+        )
 
 
 def page_prediksi() -> None:
-    st.subheader("Prediksi status mutasi EGFR pasien baru", icon=":material/biotech:")
+    st.subheader("Input data pasien & prediksi status mutasi EGFR", icon=":material/biotech:")
     st.caption(
-        "Masukkan data klinis pasien dan unggah citra histopatologi H&E (atau jalankan preset dari **Uji Skenario** di sidebar kiri). "
-        "Pipeline menjalankan deteksi jaringan Otsu → normalisasi Macenko → ekstraksi fitur backbone → prediksi ABMIL."
+        "Masukkan identitas pasien dan unggah citra histopatologi H&E (patch 224×224, potongan area jaringan WSI, atau arsip .zip) "
+        "untuk memprediksi status EGFR Mutant vs Wild-Type menggunakan model terlatih Skenario 1 (ResNet50) & Skenario 2 (ViT-S/16)."
     )
 
     col_form, col_input = st.columns([1, 1.25], gap="medium")
@@ -505,19 +912,8 @@ def page_prediksi() -> None:
                 key="pred_patient_name",
             )
             p_c3, p_c4 = st.columns(2)
-            patient_age_in = p_c3.number_input(
-                "Usia (tahun)",
-                min_value=1,
-                max_value=120,
-                value=62,
-                step=1,
-                key="pred_patient_age",
-            )
-            patient_sex_in = p_c4.selectbox(
-                "Jenis kelamin",
-                ["Laki-laki", "Perempuan", "Tidak dicantumkan"],
-                key="pred_patient_sex",
-            )
+            patient_age_in = p_c3.number_input("Usia (tahun)", min_value=1, max_value=120, value=62, step=1, key="pred_patient_age")
+            patient_sex_in = p_c4.selectbox("Jenis kelamin", ["Laki-laki", "Perempuan", "Tidak dicantumkan"], key="pred_patient_sex")
             patient_tss_in = st.selectbox(
                 "Asal institusi / kode site jaringan (TSS)",
                 TSS_OPTIONS,
@@ -533,11 +929,11 @@ def page_prediksi() -> None:
         with st.container(border=True):
             st.markdown("**:material/tune: 2. Konfigurasi model & ambang keputusan**")
             model_choice = st.segmented_control(
-                "Model prediksi",
-                options=["Kedua model", "ViT-S/16 + ABMIL", "ResNet50 + ABMIL"],
-                default="Kedua model",
+                "Pipeline model",
+                options=["Kedua model (Skenario 3)", "ResNet50 (Skenario 1)", "ViT-S/16 (Skenario 2)"],
+                default="Kedua model (Skenario 3)",
                 key="pred_model_choice",
-            ) or "Kedua model"
+            ) or "Kedua model (Skenario 3)"
 
             threshold_mode = st.selectbox(
                 "Skema ambang keputusan probabilitas Mutant (τ)",
@@ -555,7 +951,7 @@ def page_prediksi() -> None:
                     "Nilai ambang keputusan kustom (τ)",
                     min_value=0.05,
                     max_value=0.95,
-                    value=float(st.session_state.get("active_tau_res", 0.30)),
+                    value=0.30,
                     step=0.01,
                     key="pred_custom_thresh",
                 )
@@ -565,11 +961,7 @@ def page_prediksi() -> None:
             st.markdown("**:material/microscope: 3. Sumber citra histopatologi / fitur pasien**")
             input_source = st.segmented_control(
                 "Sumber data input",
-                options=[
-                    "Unggah citra H&E",
-                    "Contoh pasien TCGA-LUAD",
-                    "Unggah fitur (.h5/.npz/.npy)",
-                ],
+                options=["Unggah citra H&E", "Contoh pasien TCGA-LUAD", "Unggah fitur (.h5/.npz/.npy)"],
                 default="Unggah citra H&E",
                 key="pred_input_source",
             ) or "Unggah citra H&E"
@@ -589,41 +981,16 @@ def page_prediksi() -> None:
                     key="pred_img_uploader",
                 )
                 with st.expander("Pengaturan prapemrosesan citra (Otsu, pemotongan 224×224 & Macenko)", icon=":material/settings:"):
-                    use_macenko = st.toggle(
-                        "Normalisasi warna Macenko (referensi TCGA-LUAD)",
-                        value=True,
-                        key="pred_use_macenko_upload",
-                    )
-                    min_tissue_cfg = st.slider(
-                        "Fraksi jaringan minimum untuk pemotongan gambar besar (ROI)",
-                        min_value=0.10,
-                        max_value=0.90,
-                        value=0.70,
-                        step=0.05,
-                        key="pred_min_tissue_upload",
-                    )
-                    blur_cfg = st.slider(
-                        "Ambang ketajaman Laplacian minimum untuk pemotongan gambar besar",
-                        min_value=10.0,
-                        max_value=300.0,
-                        value=100.0,
-                        step=10.0,
-                        key="pred_blur_upload",
-                    )
+                    use_macenko = st.toggle("Normalisasi warna Macenko (referensi TCGA-LUAD)", value=True, key="pred_use_macenko_upload")
+                    min_tissue_cfg = st.slider("Fraksi jaringan minimum untuk potongan gambar besar (ROI)", 0.10, 0.90, 0.70, 0.05, key="pred_min_tissue_upload")
+                    blur_cfg = st.slider("Ambang ketajaman Laplacian minimum untuk potongan gambar besar", 10.0, 300.0, 100.0, 10.0, key="pred_blur_upload")
                 if uploaded_imgs:
                     st.caption(f":green-badge[:material/check: {len(uploaded_imgs)} berkas dipilih] Siap diproses melalui pipeline.")
                 else:
-                    st.caption(
-                        "Tips: Gunakan **Contoh pasien TCGA-LUAD** di atas atau panel **Uji Skenario** di sidebar kiri "
-                        "untuk demonstrasi instan menggunakan sampel patch H&E asli penelitian."
-                    )
+                    st.caption("Tips: Anda juga dapat memilih **Contoh pasien TCGA-LUAD** di atas untuk menguji sampel patch H&E asli penelitian.")
 
             elif input_source == "Contoh pasien TCGA-LUAD":
-                selected_sample_key = st.selectbox(
-                    "Pilih sampel pasien dari dataset skripsi",
-                    SAMPLE_KEYS_LIST,
-                    key="pred_sample_select",
-                )
+                selected_sample_key = st.selectbox("Pilih sampel pasien dari dataset skripsi", SAMPLE_KEYS_LIST, key="pred_sample_select")
                 sample_meta = SAMPLE_CASES[selected_sample_key]
                 sample_folder = SAMPLES_DIR / sample_meta["folder"]
                 sample_files = sorted(sample_folder.glob("*.png"))
@@ -634,11 +1001,7 @@ def page_prediksi() -> None:
                 )
                 st.markdown(f"**ID:** `{sample_meta['patient_id']}` · {badge_ref} · **{len(sample_files)} patch** (`224×224`)")
                 st.caption(sample_meta["note"])
-                use_macenko = st.toggle(
-                    "Normalisasi warna Macenko (referensi TCGA-LUAD)",
-                    value=True,
-                    key="pred_use_macenko_sample",
-                )
+                use_macenko = st.toggle("Normalisasi warna Macenko (referensi TCGA-LUAD)", value=True, key="pred_use_macenko_sample")
                 if sample_files:
                     st.image(
                         [str(p) for p in sample_files[:4]],
@@ -669,7 +1032,7 @@ def page_prediksi() -> None:
         active_thresholds = resolve_thresholds(threshold_mode, custom_thresh)
         requested_models = (
             ["resnet50", "vits16"]
-            if model_choice == "Kedua model"
+            if "Kedua" in model_choice
             else (["vits16"] if "ViT" in model_choice else ["resnet50"])
         )
         effective_pid = patient_id_in.strip() or "PAS-TANPA-ID"
@@ -683,12 +1046,10 @@ def page_prediksi() -> None:
                         bag = inf.load_feature_file(uploaded_feat_file.name, uploaded_feat_file.getvalue())
                         mk = bag["detected_model"]
                         abmil_model = get_cached_abmil(mk)
-                        pred_res = inf.predict_from_features(
-                            bag["features"], abmil_model, threshold=active_thresholds[mk]
-                        )
+                        pred_res = inf.predict_from_features(bag["features"], abmil_model, threshold=active_thresholds[mk])
                     record_feat = {
                         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                        "scenario_tag": threshold_mode,
+                        "scenario_tag": model_choice,
                         "patient_id": effective_pid,
                         "patient_name": patient_name_in.strip() or "–",
                         "age": int(patient_age_in),
@@ -717,7 +1078,7 @@ def page_prediksi() -> None:
                         tau_map=active_thresholds,
                         requested_models=requested_models,
                         use_macenko=use_macenko,
-                        scenario_tag=threshold_mode,
+                        scenario_tag=model_choice,
                         patient_id_override=pid_used,
                         patient_name=patient_name_in.strip() or "Sampel TCGA",
                         age=int(patient_age_in),
@@ -729,10 +1090,7 @@ def page_prediksi() -> None:
 
         else:
             if not uploaded_imgs:
-                st.warning(
-                    "Silakan unggah minimal satu citra histopatologi H&E (atau pilih **Contoh pasien TCGA-LUAD** / **Uji Skenario** di sidebar kiri).",
-                    title="Citra belum diunggah",
-                )
+                st.warning("Silakan unggah minimal satu citra histopatologi H&E (atau pilih **Contoh pasien TCGA-LUAD**).", title="Citra belum diunggah")
             else:
                 try:
                     with st.spinner("Menjalankan prapemrosesan Otsu & Macenko, ekstraksi fitur backbone, dan prediksi ABMIL..."):
@@ -752,12 +1110,10 @@ def page_prediksi() -> None:
                             backbone, tfm = get_cached_backbone(mk)
                             abmil_model = get_cached_abmil(mk)
                             feats = inf.extract_patch_features(norm_patches, backbone, tfm)
-                            model_outputs[mk] = inf.predict_from_features(
-                                feats, abmil_model, threshold=active_thresholds[mk]
-                            )
+                            model_outputs[mk] = inf.predict_from_features(feats, abmil_model, threshold=active_thresholds[mk])
                     record_up = {
                         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                        "scenario_tag": threshold_mode,
+                        "scenario_tag": model_choice,
                         "patient_id": effective_pid,
                         "patient_name": patient_name_in.strip() or "–",
                         "age": int(patient_age_in),
@@ -776,14 +1132,13 @@ def page_prediksi() -> None:
                 except Exception as exc:
                     st.error(f"Gagal memproses citra pasien: {exc}", title="Kesalahan inferensi")
 
-    # -------------------------------------------------------------- Panel Hasil Prediksi
     last_pred = st.session_state.get("last_prediction")
     if last_pred is not None:
         st.space("small")
         with st.container(border=True):
             st.subheader(f"Hasil prediksi pasien: {last_pred['patient_id']}", icon=":material/clinical_notes:")
             badges_md = (
-                f":blue-badge[:material/tune: {last_pred.get('scenario_tag', last_pred['threshold_mode'])}] "
+                f":blue-badge[:material/science: {last_pred.get('scenario_tag', last_pred['threshold_mode'])}] "
                 f":violet-badge[:material/grid_view: {len(last_pred['patch_names'])} patch dianalisis]"
             )
             if last_pred.get("true_label"):
@@ -794,13 +1149,6 @@ def page_prediksi() -> None:
                 f"Nama/Inisial: **{last_pred['patient_name']}** · Usia/JK: **{last_pred['age']} thn / {last_pred['sex']}** · "
                 f"Site (TSS): **{last_pred['tss']}** · Sumber: **{last_pred['source_mode']}** · Waktu: `{last_pred['timestamp']}`"
             )
-
-            if last_pred["prep"] is not None and last_pred["prep"].used_fallback_keep:
-                st.warning(
-                    "Potongan gambar berada di bawah ambang filter jaringan/blur ketat; sistem otomatis mengambil patch "
-                    "dengan cakupan jaringan tertinggi agar prediksi tetap berjalan.",
-                    title="Filter adaptif diaktifkan",
-                )
 
             res_dict: dict[str, dict[str, Any]] = last_pred["results"]
             model_keys_shown = list(res_dict.keys())
@@ -834,26 +1182,22 @@ def page_prediksi() -> None:
                         b_u = ":red-badge[Mutant]" if r["prob_mutant"] >= t_u else ":green-badge[Wild-Type]"
                         b_y = ":red-badge[Mutant]" if r["prob_mutant"] >= t_y else ":green-badge[Wild-Type]"
                         b_s = ":red-badge[Mutant]" if r["prob_mutant"] >= t_s else ":green-badge[Wild-Type]"
-                        st.markdown(
-                            f"Utama (`{t_u:.2f}`): {b_u} · Youden (`{t_y:.3f}`): {b_y} · Sens≥0,80 (`{t_s:.3f}`): {b_s}"
-                        )
+                        st.markdown(f"Utama (`{t_u:.2f}`): {b_u} · Youden (`{t_y:.3f}`): {b_y} · Sens≥0,80 (`{t_s:.3f}`): {b_s}")
 
             if len(model_keys_shown) == 2:
                 r_res, r_vit = res_dict["resnet50"], res_dict["vits16"]
                 diff_p = abs(r_res["prob_mutant"] - r_vit["prob_mutant"])
                 if r_res["pred_label"] == r_vit["pred_label"]:
                     st.success(
-                        f"Kedua arsitektur sepakat memprediksi **EGFR {r_res['pred_label']}** pada skema ambang aktif "
-                        f"(selisih probabilitas |ΔP| = `{diff_p:.4f}`).",
-                        title="Konsensus antarmodel: Sepakat",
+                        f"Kedua pipeline sepakat memprediksi **EGFR {r_res['pred_label']}** pada skema ambang aktif (|ΔP| = `{diff_p:.4f}`).",
+                        title="Perbandingan Skenario 3: Kedua model sepakat",
                         icon=":material/verified:",
                     )
                 else:
                     st.warning(
                         f"**ResNet50 + ABMIL → {r_res['pred_label']}** (`P = {r_res['prob_mutant']:.4f}`, τ = `{r_res['threshold']:.3f}`) "
-                        f"sedangkan **ViT-S/16 + ABMIL → {r_vit['pred_label']}** (`P = {r_vit['prob_mutant']:.4f}`, τ = `{r_vit['threshold']:.3f}`). "
-                        f"Periksa bobot atensi patch dan posisi terhadap ambang keputusan di bawah.",
-                        title="Konsensus antarmodel: Berbeda keputusan",
+                        f"sedangkan **ViT-S/16 + ABMIL → {r_vit['pred_label']}** (`P = {r_vit['prob_mutant']:.4f}`, τ = `{r_vit['threshold']:.3f}`).",
+                        title="Perbandingan Skenario 3: Keputusan berbeda antarmodel",
                         icon=":material/compare_arrows:",
                     )
 
@@ -884,25 +1228,14 @@ def page_prediksi() -> None:
                             f"#{rk} · a={attn[idx] * 100:.2f}% · {prep_obj.patches[idx].name[:18]}"
                             for rk, idx in enumerate(order[:top_k], start=1)
                         ]
-                        st.image(
-                            top_imgs,
-                            caption=top_caps,
-                            width=140,
-                            alt=[f"Patch atensi peringkat {rk}" for rk in range(1, top_k + 1)],
-                        )
+                        st.image(top_imgs, caption=top_caps, width=140, alt=[f"Patch atensi peringkat {rk}" for rk in range(1, top_k + 1)])
 
                         for roi in prep_obj.roi_previews:
                             hm = inf.build_roi_attention_heatmap(roi["rgb"], prep_obj.patches, attn, roi["name"])
                             if hm is not None:
-                                st.markdown(f"**Peta panas (heatmap) spasial atensi ABMIL pada `{roi['name']}`**")
                                 hc1, hc2 = st.columns(2)
                                 hc1.image(roi["rgb"], caption="Potongan jaringan asli", width="stretch", alt="Citra ROI asli")
-                                hc2.image(
-                                    hm,
-                                    caption=f"Attention heatmap ({inf.MODEL_LABELS[mk]})",
-                                    width="stretch",
-                                    alt="Peta panas atensi ABMIL pada ROI",
-                                )
+                                hc2.image(hm, caption=f"Attention heatmap ({inf.MODEL_LABELS[mk]})", width="stretch", alt="Peta panas atensi ABMIL")
 
                     if len(attn) > 1:
                         top_n_chart = min(30, len(attn))
@@ -925,46 +1258,31 @@ def page_prediksi() -> None:
 
         with detail_tabs[1]:
             dist_df = load_cohort_predictions("test")
-            if dist_df.empty:
-                st.caption("Data distribusi test set tidak tersedia.")
-            else:
-                for mk in model_keys_shown:
-                    sub_dist = dist_df[dist_df["model_key"] == mk]
-                    if sub_dist.empty:
-                        continue
-                    r = res_dict[mk]
-                    p_val, th_val = r["prob_mutant"], r["threshold"]
-                    pct_rank = float((sub_dist["prob_mutant"] <= p_val).mean() * 100.0)
-                    with st.container(border=True):
-                        st.markdown(
-                            f"**{inf.MODEL_LABELS[mk]}** — Skor pasien `{p_val:.4f}` berada pada persentil ke-**{pct_rank:.1f}%** "
-                            f"dari 40 pasien *held-out test set* (garis putih = pasien ini; garis putus oranye = ambang τ `{th_val:.3f}`)."
+            for mk in model_keys_shown:
+                sub_dist = dist_df[dist_df["model_key"] == mk]
+                if sub_dist.empty:
+                    continue
+                r = res_dict[mk]
+                p_val, th_val = r["prob_mutant"], r["threshold"]
+                pct_rank = float((sub_dist["prob_mutant"] <= p_val).mean() * 100.0)
+                with st.container(border=True):
+                    st.markdown(
+                        f"**{inf.MODEL_LABELS[mk]}** — Skor pasien `{p_val:.4f}` berada pada persentil ke-**{pct_rank:.1f}%** "
+                        f"dari 40 pasien *independent test set* (garis putih = pasien ini; garis putus kuning = ambang τ `{th_val:.3f}`)."
+                    )
+                    base_hist = (
+                        alt.Chart(sub_dist)
+                        .mark_bar(opacity=0.8)
+                        .encode(
+                            x=alt.X("prob_mutant:Q", bin=alt.Bin(step=0.05), scale=alt.Scale(domain=[0, 1]), title="Probabilitas Mutant"),
+                            y=alt.Y("count()", title="Jumlah pasien test set"),
+                            color=alt.Color("Status asli:N", scale=alt.Scale(domain=["Wild-Type", "Mutant"], range=[C_WT, C_MUT]), legend=alt.Legend(orient="top", title="Label asli test set")),
+                            tooltip=["Status asli", "count()"],
                         )
-                        base_hist = (
-                            alt.Chart(sub_dist)
-                            .mark_bar(opacity=0.8)
-                            .encode(
-                                x=alt.X("prob_mutant:Q", bin=alt.Bin(step=0.05), scale=alt.Scale(domain=[0, 1]), title="Probabilitas Mutant"),
-                                y=alt.Y("count()", title="Jumlah pasien test set"),
-                                color=alt.Color(
-                                    "Status asli:N",
-                                    scale=alt.Scale(domain=["Wild-Type", "Mutant"], range=[C_WT, C_MUT]),
-                                    legend=alt.Legend(orient="top", title="Label asli test set"),
-                                ),
-                                tooltip=["Status asli", "count()"],
-                            )
-                        )
-                        patient_rule = (
-                            alt.Chart(pd.DataFrame({"x": [p_val], "Info": [f"Pasien ini ({p_val:.3f})"]}))
-                            .mark_rule(color="#F8FAFC", strokeWidth=3)
-                            .encode(x="x:Q", tooltip=["Info"])
-                        )
-                        thresh_rule = (
-                            alt.Chart(pd.DataFrame({"x": [th_val], "Info": [f"Ambang τ ({th_val:.3f})"]}))
-                            .mark_rule(color="#FBBF24", strokeDash=[6, 4], strokeWidth=2)
-                            .encode(x="x:Q", tooltip=["Info"])
-                        )
-                        st.altair_chart((base_hist + thresh_rule + patient_rule).properties(height=220), width="stretch")
+                    )
+                    patient_rule = alt.Chart(pd.DataFrame({"x": [p_val], "Info": [f"Pasien ini ({p_val:.3f})"]})).mark_rule(color="#F8FAFC", strokeWidth=3).encode(x="x:Q", tooltip=["Info"])
+                    thresh_rule = alt.Chart(pd.DataFrame({"x": [th_val], "Info": [f"Ambang τ ({th_val:.3f})"]})).mark_rule(color="#FBBF24", strokeDash=[6, 4], strokeWidth=2).encode(x="x:Q", tooltip=["Info"])
+                    st.altair_chart((base_hist + thresh_rule + patient_rule).properties(height=220), width="stretch")
 
         with detail_tabs[2]:
             prep_obj = last_pred["prep"]
@@ -977,49 +1295,16 @@ def page_prediksi() -> None:
                     st.metric("Dibuang (jaringan rendah)", str(prep_obj.rejected_tissue), border=True)
                     st.metric("Dibuang (blur Laplacian)", str(prep_obj.rejected_blur), border=True)
 
-                if prep_obj.roi_previews:
-                    with st.container(border=True):
-                        st.markdown("#### Deteksi area jaringan (HSV Saturation + Otsu)")
-                        for roi in prep_obj.roi_previews:
-                            rc1, rc2 = st.columns(2)
-                            rc1.image(
-                                roi["rgb"],
-                                caption=f"{roi['name']} ({roi['width']}×{roi['height']} px)",
-                                width="stretch",
-                                alt="Gambar potongan jaringan asli",
-                            )
-                            rc2.image(
-                                roi["overlay"],
-                                caption=f"Mask Otsu (ambang S={roi['otsu_threshold']:.1f}, jaringan={roi['tissue_fraction'] * 100:.1f}%)",
-                                width="stretch",
-                                alt="Overlay deteksi jaringan Otsu",
-                            )
-
                 with st.container(border=True):
                     st.markdown("#### Perbandingan sebelum vs sesudah normalisasi warna Macenko")
                     ref_info = get_cached_macenko_ref()
                     if ref_info.get("ref_rgb") is not None:
-                        st.image(
-                            ref_info["ref_rgb"],
-                            caption="Patch referensi target warna Macenko (TCGA-LUAD)",
-                            width=135,
-                            alt="Patch referensi warna Macenko TCGA-LUAD",
-                        )
+                        st.image(ref_info["ref_rgb"], caption="Patch referensi target warna Macenko (TCGA-LUAD)", width=135, alt="Referensi Macenko")
                     for idx_p in range(min(4, len(prep_obj.patches))):
                         p_item = prep_obj.patches[idx_p]
                         mc1, mc2 = st.columns(2)
-                        mc1.image(
-                            p_item.raw_rgb,
-                            caption=f"Sebelum Macenko · {p_item.name} (jaringan {p_item.tissue_fraction * 100:.0f}%, blur {p_item.blur_score:.0f})",
-                            width=175,
-                            alt=f"Patch {p_item.name} sebelum normalisasi",
-                        )
-                        mc2.image(
-                            p_item.norm_rgb,
-                            caption=f"Sesudah Macenko · mode: {p_item.macenko_mode}",
-                            width=175,
-                            alt=f"Patch {p_item.name} sesudah normalisasi Macenko",
-                        )
+                        mc1.image(p_item.raw_rgb, caption=f"Sebelum Macenko · {p_item.name}", width=175, alt=f"Sebelum Macenko {p_item.name}")
+                        mc2.image(p_item.norm_rgb, caption=f"Sesudah Macenko · mode: {p_item.macenko_mode}", width=175, alt=f"Sesudah Macenko {p_item.name}")
 
     if st.session_state["prediction_history"]:
         st.space("small")
@@ -1042,153 +1327,6 @@ def page_prediksi() -> None:
                     st.rerun()
 
 
-def page_skenario() -> None:
-    st.subheader("Laboratorium uji skenario & simulasi ambang keputusan", icon=":material/tune:")
-    st.caption(
-        "Uji bagaimana perubahan ambang keputusan probabilitas Mutant (τ) memengaruhi matriks konfusi, sensitivitas, "
-        "dan spesifisitas kedua model secara real-time pada data prediksi asli penelitian."
-    )
-
-    ctrl1, ctrl2, ctrl3 = st.columns([1.2, 1, 1], gap="medium")
-    with ctrl1:
-        cohort_choice = st.segmented_control(
-            "Kohort evaluasi",
-            options=["Held-out test set (40 pasien)", "5-fold OOF CV (160 pasien)"],
-            default="Held-out test set (40 pasien)",
-            key="lab_cohort_choice",
-        ) or "Held-out test set (40 pasien)"
-    with ctrl2:
-        tau_res = st.slider(
-            "Ambang τ ResNet50 + ABMIL",
-            min_value=0.05,
-            max_value=0.95,
-            value=float(st.session_state["active_tau_res"]),
-            step=0.005,
-            format="%.3f",
-            key="lab_tau_res_slider",
-        )
-        st.session_state["active_tau_res"] = tau_res
-    with ctrl3:
-        tau_vit = st.slider(
-            "Ambang τ ViT-S/16 + ABMIL",
-            min_value=0.05,
-            max_value=0.95,
-            value=float(st.session_state["active_tau_vit"]),
-            step=0.005,
-            format="%.3f",
-            key="lab_tau_vit_slider",
-        )
-        st.session_state["active_tau_vit"] = tau_vit
-
-    split_key = "test" if "40" in cohort_choice else "cv"
-    df_cohort = load_cohort_predictions(split_key)
-    if df_cohort.empty:
-        st.warning("Berkas prediksi kohort belum tersedia.")
-        return
-
-    tau_by_model = {"resnet50": tau_res, "vits16": tau_vit}
-    summary_rows = []
-    cm_cols = st.columns(2, gap="medium")
-
-    for col, mk in zip(cm_cols, ("resnet50", "vits16")):
-        sub = df_cohort[df_cohort["model_key"] == mk]
-        y_true = sub["label"].to_numpy(dtype=int)
-        probs = sub["prob_mutant"].to_numpy(dtype=float)
-        m = compute_binary_metrics(y_true, probs, tau_by_model[mk])
-        prec_str = f"{m['Precision']:.3f}".replace(".", ",") if not np.isnan(m["Precision"]) else "n/a"
-        summary_rows.append({
-            "Model": inf.MODEL_LABELS[mk],
-            "Ambang (τ)": f"{tau_by_model[mk]:.3f}".replace(".", ","),
-            "Akurasi": round(m["Akurasi"], 3),
-            "Sensitivity (Recall)": round(m["Sensitivity"], 3),
-            "Spesifisitas": round(m["Spesifisitas"], 3),
-            "Precision": prec_str,
-            "F1-Score": round(m["F1"], 3),
-            "TP / FN / TN / FP": f"{m['TP']} / {m['FN']} / {m['TN']} / {m['FP']}",
-        })
-
-        with col:
-            with st.container(border=True):
-                st.markdown(f"**{inf.MODEL_LABELS[mk]}** · `:blue-badge[τ = {tau_by_model[mk]:.3f}]`")
-                k1, k2, k3 = st.columns(3)
-                k1.metric("Sensitivity", f"{m['Sensitivity'] * 100:.1f}%".replace(".", ","), border=True)
-                k2.metric("Spesifisitas", f"{m['Spesifisitas'] * 100:.1f}%".replace(".", ","), border=True)
-                k3.metric("F1-Score", f"{m['F1']:.3f}".replace(".", ","), border=True)
-
-                cm_df = pd.DataFrame([
-                    {"Aktual": "Mutant (1)", "Prediksi": "Pred: Mutant", "Jumlah": m["TP"], "Tipe": "TP"},
-                    {"Aktual": "Mutant (1)", "Prediksi": "Pred: Wild-Type", "Jumlah": m["FN"], "Tipe": "FN"},
-                    {"Aktual": "Wild-Type (0)", "Prediksi": "Pred: Mutant", "Jumlah": m["FP"], "Tipe": "FP"},
-                    {"Aktual": "Wild-Type (0)", "Prediksi": "Pred: Wild-Type", "Jumlah": m["TN"], "Tipe": "TN"},
-                ])
-                cm_df["Label sel"] = cm_df["Tipe"] + ": " + cm_df["Jumlah"].astype(str)
-                base_cm = alt.Chart(cm_df).encode(
-                    x=alt.X("Prediksi:N", title="Keputusan model", axis=alt.Axis(labelAngle=0)),
-                    y=alt.Y("Aktual:N", title="Status EGFR aktual"),
-                )
-                rect = base_cm.mark_rect(cornerRadius=8, stroke="#0B1120", strokeWidth=3).encode(
-                    color=alt.Color(
-                        "Jumlah:Q",
-                        scale=alt.Scale(range=["#131C31", "#1D4ED8" if mk == "vits16" else "#B45309"]),
-                        legend=None,
-                    ),
-                    tooltip=["Aktual", "Prediksi", "Tipe", "Jumlah"],
-                )
-                txt = base_cm.mark_text(fontSize=15, fontWeight="bold", color="#F8FAFC").encode(text="Label sel:N")
-                st.altair_chart((rect + txt).properties(height=195), width="stretch")
-
-    with st.container(border=True):
-        st.subheader("Perbandingan metrik pada skenario aktif", icon=":material/table_chart:")
-        st.dataframe(pd.DataFrame(summary_rows), hide_index=True, width="stretch")
-
-    # Kurva trade-off Sensitivity vs Specificity lintas ambang 0.05..0.95
-    curve_rows = []
-    taus_grid = np.linspace(0.05, 0.95, 46)
-    for mk in ("resnet50", "vits16"):
-        sub = df_cohort[df_cohort["model_key"] == mk]
-        y_t = sub["label"].to_numpy(dtype=int)
-        p_t = sub["prob_mutant"].to_numpy(dtype=float)
-        for t_g in taus_grid:
-            mm = compute_binary_metrics(y_t, p_t, float(t_g))
-            curve_rows.append({"Model": inf.MODEL_LABELS[mk], "Ambang": float(t_g), "Metrik": "Sensitivity", "Nilai": mm["Sensitivity"]})
-            curve_rows.append({"Model": inf.MODEL_LABELS[mk], "Ambang": float(t_g), "Metrik": "Spesifisitas", "Nilai": mm["Spesifisitas"]})
-            curve_rows.append({"Model": inf.MODEL_LABELS[mk], "Ambang": float(t_g), "Metrik": "F1-Score", "Nilai": mm["F1"]})
-
-    with st.container(border=True):
-        st.subheader("Kurva trade-off sensitivitas, spesifisitas & F1 lintas ambang (τ)", icon=":material/timeline:")
-        curve_df = pd.DataFrame(curve_rows)
-        st.altair_chart(
-            alt.Chart(curve_df)
-            .mark_line(strokeWidth=2.4)
-            .encode(
-                x=alt.X("Ambang:Q", title="Ambang keputusan τ", scale=alt.Scale(domain=[0.05, 0.95])),
-                y=alt.Y("Nilai:Q", title="Nilai metrik", scale=alt.Scale(domain=[0, 1])),
-                color=alt.Color(
-                    "Model:N",
-                    scale=alt.Scale(domain=["ResNet50 + ABMIL", "ViT-S/16 + ABMIL"], range=[C_RES, C_VIT]),
-                    legend=alt.Legend(orient="top", title=None),
-                ),
-                strokeDash=alt.StrokeDash("Metrik:N", legend=alt.Legend(orient="top", title="Metrik")),
-                tooltip=["Model", "Metrik", alt.Tooltip("Ambang:Q", format=".3f"), alt.Tooltip("Nilai:Q", format=".3f")],
-            )
-            .properties(height=280),
-            width="stretch",
-        )
-
-    # Tabel pasien per individu pada skenario aktif
-    with st.expander("Lihat keputusan tingkat pasien pada skenario ambang ini", icon=":material/person_search:"):
-        r_sub = df_cohort[df_cohort["model_key"] == "resnet50"][["patient", "Status asli", "prob_mutant"]].rename(
-            columns={"prob_mutant": "P(Mutant) ResNet50"}
-        )
-        v_sub = df_cohort[df_cohort["model_key"] == "vits16"][["patient", "prob_mutant"]].rename(
-            columns={"prob_mutant": "P(Mutant) ViT-S/16"}
-        )
-        merged_p = r_sub.merge(v_sub, on="patient")
-        merged_p["Keputusan ResNet50"] = np.where(merged_p["P(Mutant) ResNet50"] >= tau_res, "Mutant", "Wild-Type")
-        merged_p["Keputusan ViT-S/16"] = np.where(merged_p["P(Mutant) ViT-S/16"] >= tau_vit, "Mutant", "Wild-Type")
-        st.dataframe(merged_p, hide_index=True, width="stretch")
-
-
 def page_dataset() -> None:
     df = load_cases()
     st.subheader("Distribusi dataset TCGA-LUAD dan pembagian data", icon=":material/database:")
@@ -1206,11 +1344,7 @@ def page_dataset() -> None:
                 .encode(
                     x=alt.X("n_patch:Q", bin=alt.Bin(maxbins=25), title="Jumlah patch per slide"),
                     y=alt.Y("count()", title="Jumlah pasien"),
-                    color=alt.Color(
-                        "label:N",
-                        scale=alt.Scale(domain=["Wild-Type", "Mutant"], range=[C_WT, C_MUT]),
-                        legend=alt.Legend(orient="top", title=None),
-                    ),
+                    color=alt.Color("label:N", scale=alt.Scale(domain=["Wild-Type", "Mutant"], range=[C_WT, C_MUT]), legend=alt.Legend(orient="top", title=None)),
                     tooltip=["label", "count()"],
                 )
                 .properties(height=280),
@@ -1244,133 +1378,11 @@ def page_dataset() -> None:
             v = v[v.case_id.str.contains(q, case=False)]
         st.caption(f"Menampilkan **{len(v)}** dari 200 case")
         st.dataframe(v.reset_index(drop=True), width="stretch", height=360)
-        st.download_button(
-            "Unduh daftar case (CSV)",
-            v.to_csv(index=False).encode("utf-8"),
-            "daftar_case_tcga_luad.csv",
-            "text/csv",
-            icon=":material/download:",
-        )
-
-
-def page_evaluasi() -> None:
-    st.subheader("Evaluasi performa model & uji statistik", icon=":material/analytics:")
-    with st.container(border=True):
-        st.markdown("#### 5-fold cross-validation (development set, 160 pasien)")
-        cv = pd.DataFrame({
-            "Model": ["ResNet50 + ABMIL", "ViT-S/16 + ABMIL"],
-            "AUC per fold (rerata ± SD)": ["0,724 ± 0,171", "0,785 ± 0,099"],
-            "AUC pooled OOF (CI 95%)": ["0,729 (0,637–0,813)", "0,743 (0,659–0,825)"],
-            "AUPRC OOF (CI 95%)": ["0,524 (0,404–0,673)", "0,446 (0,361–0,603)"],
-            "Recall / Spesifisitas OOF": ["0,25 / 0,96", "0,28 / 0,91"],
-        })
-        st.dataframe(cv, hide_index=True, width="stretch")
-
-    with st.container(border=True):
-        st.markdown("#### Held-out test set (40 pasien: 10 Mutant, 30 Wild-Type; ambang 0,50)")
-        te = pd.DataFrame({
-            "Model": ["ResNet50 + ABMIL", "ViT-S/16 + ABMIL"],
-            "Akurasi": [0.750, 0.750],
-            "Recall": [0.200, 0.000],
-            "Spesifisitas": [0.933, 1.000],
-            "Precision": ["0,500", "n/a"],
-            "F1": [0.286, 0.000],
-            "AUC (CI 95%)": ["0,673 (0,483–0,850)", "0,610 (0,400–0,803)"],
-            "AUPRC": [0.382, 0.391],
-            "TP/FN/TN/FP": ["2/8/28/2", "0/10/30/0"],
-        })
-        st.dataframe(
-            te.style.format({"Akurasi": "{:.3f}", "Recall": "{:.3f}", "Spesifisitas": "{:.3f}", "F1": "{:.3f}", "AUPRC": "{:.3f}"}, decimal=","),
-            hide_index=True,
-            width="stretch",
-        )
-        long = te.melt(id_vars="Model", value_vars=["Akurasi", "Recall", "Spesifisitas", "F1"], var_name="Metrik", value_name="Nilai")
-        st.altair_chart(
-            alt.Chart(long)
-            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
-            .encode(
-                x=alt.X("Metrik:N", title=None, sort=None, axis=alt.Axis(labelAngle=0)),
-                xOffset="Model:N",
-                y=alt.Y("Nilai:Q", scale=alt.Scale(domain=[0, 1])),
-                color=alt.Color(
-                    "Model:N",
-                    scale=alt.Scale(domain=["ResNet50 + ABMIL", "ViT-S/16 + ABMIL"], range=[C_RES, C_VIT]),
-                    legend=alt.Legend(orient="top", title=None),
-                ),
-                tooltip=["Model", "Metrik", alt.Tooltip("Nilai:Q", format=".3f")],
-            )
-            .properties(height=280),
-            width="stretch",
-        )
-
-    with st.container(border=True):
-        st.markdown("#### Uji statistik berpasangan antarmodel (Δ = ViT-S/16 − ResNet50)")
-        st.dataframe(
-            pd.DataFrame({
-                "Perbandingan": ["Δ AUC", "Δ accuracy", "Δ sensitivity", "Δ spesifisitas", "Δ F1"],
-                "Selisih (CI 95% bootstrap berpasangan)": [
-                    "−0,063 (−0,333; +0,200)",
-                    "+0,000 (−0,10; +0,10)",
-                    "−0,200 (−0,50; +0,00)",
-                    "+0,067 (+0,00; +0,17)",
-                    "−0,286 (−0,57; +0,00)",
-                ],
-                "Uji hipotesis": ["DeLong p = 0,645 (z = −0,461)", "McNemar p = 1,000", "–", "–", "–"],
-            }),
-            hide_index=True,
-            width="stretch",
-        )
-        st.info(
-            "Dengan hanya 10 pasien Mutant pada test set, daya uji statistik rendah: nilai p besar berarti belum cukup bukti adanya perbedaan, bukan bukti kesetaraan.",
-            title="Interpretasi daya uji statistik",
-            icon=":material/info:",
-        )
-
-
-def page_efisiensi() -> None:
-    st.subheader("Efisiensi komputasi (NVIDIA L4, FP16, batch 128)", icon=":material/speed:")
-    with st.grid(4, gap="medium"):
-        st.metric("Parameter terlatih ViT", "0,39 Juta", "-68% vs ResNet50", delta_color="normal", border=True)
-        st.metric("Peak VRAM inferensi", "0,74 GB", "-60% vs ResNet50", delta_color="normal", border=True)
-        st.metric("Throughput ekstraksi", "1.914 patch/s", "+33% vs ResNet50", delta_color="normal", border=True)
-        st.metric("Latensi per WSI", "30,98 dtk", "-22% vs ResNet50", delta_color="normal", border=True)
-
-    ef = pd.DataFrame({
-        "Metrik": [
-            "Parameter terlatih (juta)",
-            "FLOPs backbone per patch (G)",
-            "Peak VRAM inferensi (GB)",
-            "Peak VRAM pelatihan (GB)",
-            "Throughput ekstraksi (patch/detik)",
-            "Latensi per WSI (detik)",
-        ],
-        "ViT-S/16 + ABMIL": [0.39, 9.20, 0.74, 0.76, 1914, 30.98],
-        "ResNet50 + ABMIL": [1.25, 8.17, 1.84, 1.16, 1440, 39.85],
-        "Selisih (ViT vs ResNet)": ["−68%", "+12,6%", "−60%", "−34%", "+33%", "−22%"],
-    })
-    with st.container(border=True):
-        st.dataframe(ef, hide_index=True, width="stretch")
-        pick = st.selectbox("Visualisasikan perbandingan metrik", ef.Metrik, key="ef_pick")
-        r = ef[ef.Metrik == pick].iloc[0]
-        g = pd.DataFrame({"Model": ["ResNet50 + ABMIL", "ViT-S/16 + ABMIL"], "Nilai": [r["ResNet50 + ABMIL"], r["ViT-S/16 + ABMIL"]]})
-        st.altair_chart(
-            alt.Chart(g)
-            .mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6, size=72)
-            .encode(
-                x=alt.X("Model:N", title=None, axis=alt.Axis(labelAngle=0)),
-                y=alt.Y("Nilai:Q", title=pick),
-                color=alt.Color("Model:N", scale=alt.Scale(domain=["ResNet50 + ABMIL", "ViT-S/16 + ABMIL"], range=[C_RES, C_VIT]), legend=None),
-                tooltip=["Model", "Nilai"],
-            )
-            .properties(height=270),
-            width="stretch",
-        )
-        st.caption("Selisih parameter terlatih berasal dari lapisan proyeksi linier (384×512 pada ViT-S/16 vs 2048×512 pada ResNet50).")
+        st.download_button("Unduh daftar case (CSV)", v.to_csv(index=False).encode("utf-8"), "daftar_case_tcga_luad.csv", "text/csv", icon=":material/download:")
 
 
 def page_analisis() -> None:
     st.subheader("Analisis tambahan & keterbatasan penelitian", icon=":material/science:")
-
     sub_t = st.tabs([
         ":material/balance: Ambang & 5 seed CE berbobot",
         ":material/domain: Baseline non-morfologis & TSS",
@@ -1380,17 +1392,10 @@ def page_analisis() -> None:
 
     with sub_t[0]:
         with st.container(border=True):
-            st.markdown("#### Pengaruh ambang keputusan pada held-out test set")
+            st.markdown("#### Pengaruh kalibrasi ambang keputusan pada independent test set")
             th = pd.DataFrame({
                 "Model": ["ResNet50"] * 3 + ["ViT-S/16"] * 3,
-                "Ambang": [
-                    "0,5 (utama)",
-                    "0,271 (Youden)",
-                    "0,254 (Sens. OOF ≥ 0,80)",
-                    "0,5 (utama)",
-                    "0,191 (Youden)",
-                    "0,106 (Sens. OOF ≥ 0,80)",
-                ],
+                "Ambang": ["0,5 (utama)", "0,271 (Youden)", "0,254 (Sens. OOF ≥ 0,80)", "0,5 (utama)", "0,191 (Youden)", "0,106 (Sens. OOF ≥ 0,80)"],
                 "TP/FN/TN/FP": ["2/8/28/2", "4/6/24/6", "4/6/22/8", "0/10/30/0", "3/7/21/9", "8/2/12/18"],
                 "Sensitivity": [0.20, 0.40, 0.40, 0.00, 0.30, 0.80],
                 "Spesifisitas": [0.93, 0.80, 0.73, 1.00, 0.70, 0.40],
@@ -1407,39 +1412,19 @@ def page_analisis() -> None:
                 "Sensitivity": [0.10, 0.10, 0.00, 0.00, 0.20, 0.50, 0.70, 0.40, 0.60, 0.40],
                 "Spesifisitas": [0.967, 0.933, 0.967, 1.000, 0.933, 0.767, 0.333, 0.967, 0.867, 0.800],
             })
-            metrik = st.segmented_control(
-                "Pilih metrik",
-                ["AUC test", "AUC CV", "Sensitivity", "Spesifisitas"],
-                default="Sensitivity",
-                key="seeds_metric_ctrl",
-            ) or "Sensitivity"
+            metrik = st.segmented_control("Pilih metrik", ["AUC test", "AUC CV", "Sensitivity", "Spesifisitas"], default="Sensitivity", key="seeds_metric_ctrl") or "Sensitivity"
             st.altair_chart(
                 alt.Chart(seeds)
                 .mark_line(point=alt.OverlayMarkDef(size=70), strokeWidth=2.5)
                 .encode(
                     x=alt.X("Seed:O", axis=alt.Axis(labelAngle=0)),
                     y=alt.Y(f"{metrik}:Q", scale=alt.Scale(domain=[0, 1])),
-                    color=alt.Color(
-                        "Skenario:N",
-                        scale=alt.Scale(domain=["CE biasa", "CE berbobot"], range=["#94A3B8", C_OK]),
-                        legend=alt.Legend(orient="top", title=None),
-                    ),
+                    color=alt.Color("Skenario:N", scale=alt.Scale(domain=["CE biasa", "CE berbobot"], range=["#94A3B8", C_OK]), legend=alt.Legend(orient="top", title=None)),
                     tooltip=["Skenario", "Seed", metrik],
                 )
-                .properties(height=270),
+                .properties(height=265),
                 width="stretch",
             )
-            with st.expander("Tabel ringkasan 5 seed (rerata ± SD & uji p berpasangan)"):
-                st.dataframe(
-                    pd.DataFrame({
-                        "Metrik": ["AUC CV per fold (dev)", "AUC pooled OOF (dev)", "AUC test", "AUPRC test", "Accuracy test", "Sensitivity test", "Spesifisitas test"],
-                        "CE biasa": ["0,757 ± 0,033", "0,699 ± 0,046", "0,681 ± 0,044", "0,452 ± 0,042", "0,740 ± 0,014", "0,080 ± 0,084", "0,960 ± 0,028"],
-                        "CE berbobot": ["0,759 ± 0,024", "0,690 ± 0,039", "0,701 ± 0,082", "0,570 ± 0,144", "0,690 ± 0,159", "0,520 ± 0,130", "0,747 ± 0,243"],
-                        "Selisih (p berpasangan)": ["–", "–", "+0,020 (p = 0,543)", "–", "−0,050 (p = 0,508)", "+0,440 (p = 0,004)", "−0,213 (p = 0,105)"],
-                    }),
-                    hide_index=True,
-                    width="stretch",
-                )
 
     with sub_t[1]:
         with st.container(border=True):
@@ -1461,33 +1446,20 @@ def page_analisis() -> None:
             })
             tss["Total"] = tss["Wild-Type"] + tss["Mutant"]
             tss["% Mutant"] = (tss["Mutant"] / tss["Total"] * 100).round(1)
-            st.markdown("**Proporsi EGFR Mutant per kode institusi pengirim (TSS)**")
             st.altair_chart(
                 alt.Chart(tss)
                 .mark_bar(color=C_VIT, cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
-                .encode(
-                    x=alt.X("TSS:N", sort=None, axis=alt.Axis(labelAngle=0)),
-                    y=alt.Y("% Mutant:Q", scale=alt.Scale(domain=[0, 100])),
-                    tooltip=["TSS", "Wild-Type", "Mutant", "Total", "% Mutant"],
-                )
-                .properties(height=240),
+                .encode(x=alt.X("TSS:N", sort=None, axis=alt.Axis(labelAngle=0)), y=alt.Y("% Mutant:Q", scale=alt.Scale(domain=[0, 100])), tooltip=["TSS", "Wild-Type", "Mutant", "Total", "% Mutant"])
+                .properties(height=235),
                 width="stretch",
             )
-            st.dataframe(tss, hide_index=True, width="stretch")
 
     with sub_t[2]:
         with st.container(border=True):
             st.markdown("#### Karakteristik distribusi bobot atensi ABMIL (median, test set)")
             st.dataframe(
                 pd.DataFrame({
-                    "Metrik": [
-                        "Entropi ternormalisasi",
-                        "Entropi ternormalisasi",
-                        "Massa atensi 5% teratas",
-                        "Massa atensi 5% teratas",
-                        "Massa atensi 1% teratas",
-                        "Massa atensi 1% teratas",
-                    ],
+                    "Metrik": ["Entropi ternormalisasi", "Entropi ternormalisasi", "Massa atensi 5% teratas", "Massa atensi 5% teratas", "Massa atensi 1% teratas", "Massa atensi 1% teratas"],
                     "Model": ["ViT-S/16", "ResNet50"] * 3,
                     "Mutant": [0.559, 0.262, 0.933, 1.000, 0.800, 0.998],
                     "Wild-Type": [0.548, 0.296, 0.950, 1.000, 0.837, 0.998],
@@ -1501,90 +1473,91 @@ def page_analisis() -> None:
         with st.container(border=True):
             st.markdown("#### Keterbatasan penelitian")
             st.markdown("""
-- **Ukuran sampel kecil:** hanya 10 pasien Mutant pada *held-out test set*; rentang CI 95% AUC sekitar ±0,20 dan daya uji rendah.
+- **Ukuran sampel kecil:** hanya 10 pasien Mutant pada *independent test set*; rentang CI 95% AUC sekitar ±0,20 dan daya uji rendah.
 - **Faktor perancu institusi (*site*):** site `55` memuat 83,3% Mutant, sedangkan `NJ` dan `73` tidak memuat Mutant; *baseline* non-morfologis setara dengan model.
 - **ResNet50 satu seed:** ukuran fitur ResNet50 (`47,4 GB`, FP16) melampaui kapasitas memori sehingga eksperimen 5 seed dan *CrossEntropy* berbobot dijalankan pada ViT-S/16 (disepakati bersama dosen pembimbing).
-- **Tanpa anotasi ROI tumor manual:** seluruh patch jaringan lolos Otsu diproses tanpa pemisahan stroma non-neoplastik.
-- **Kohort tunggal (TCGA-LUAD):** belum dilakukan validasi eksternal lintas rumah sakit.
-- **Ambang `0,50` & loss tanpa bobot** pada konfigurasi utama cenderung memihak kelas mayoritas (*Wild-Type*).
+- **Tanpa anotasi ROI tumor manual:** seluruh patch jaringan lolos Otsu diproses tanpa pemisahan area stroma non-neoplastik.
+- **Kohort tunggal (TCGA-LUAD):** belum dilakukan validasi eksternal lintas institusi/rumah sakit.
+- **Ambang `0,50` & loss tanpa bobot** pada skenario utama cenderung memihak kelas mayoritas (*Wild-Type*).
 """)
 
 
 # ===========================================================================
-# REGISTRASI NAVIGASI SIDEBAR KIRI & PANEL UJI SKENARIO
+# REGISTRASI NAVIGASI SIDEBAR KIRI (4 SKENARIO PENGUJIAN RESMI)
 # ===========================================================================
 pg_dashboard = st.Page(
     page_dashboard,
-    title="Dashboard utama",
+    title="Dashboard ringkasan",
     icon=":material/dashboard:",
     url_path="dashboard",
     default=True,
-    help="Ringkasan eksekutif penelitian, KPI utama, arsitektur pipeline, dan pintasan fitur.",
-)
-pg_prediksi = st.Page(
-    page_prediksi,
-    title="Prediksi pasien baru",
-    icon=":material/biotech:",
-    url_path="prediksi_pasien",
-    help="Input data pasien & citra H&E untuk memprediksi EGFR Mutant vs Wild-Type dengan kedua model ABMIL.",
-)
-pg_skenario = st.Page(
-    page_skenario,
-    title="Lab uji skenario",
-    icon=":material/tune:",
-    url_path="uji_skenario",
-    help="Simulasi interaktif skenario ambang keputusan pada 40 pasien test set dan 160 pasien CV.",
+    help="Ringkasan eksekutif penelitian dan matriks 4 Skenario Pengujian resmi skripsi.",
 )
 pg_dataset = st.Page(
     page_dataset,
-    title="Eksplorasi dataset",
+    title="Dataset TCGA-LUAD",
     icon=":material/database:",
     url_path="dataset",
-    help="Distribusi 200 pasien TCGA-LUAD, statistik 11,58 juta patch, dan pencarian daftar kasus.",
+    help="Distribusi 200 pasien TCGA-LUAD dan statistik 11,58 juta patch.",
 )
-pg_evaluasi = st.Page(
-    page_evaluasi,
-    title="Evaluasi & hasil model",
-    icon=":material/analytics:",
-    url_path="evaluasi",
-    help="Hasil 5-fold cross-validation, held-out test set, dan uji statistik DeLong serta McNemar.",
+pg_prediksi = st.Page(
+    page_prediksi,
+    title="Prediksi data pasien",
+    icon=":material/biotech:",
+    url_path="prediksi_pasien",
+    help="Input data pasien baru & unggah citra H&E untuk memprediksi EGFR Mutant vs Wild-Type.",
 )
-pg_efisiensi = st.Page(
-    page_efisiensi,
-    title="Efisiensi komputasi",
-    icon=":material/speed:",
-    url_path="efisiensi",
-    help="Perbandingan parameter terlatih, VRAM, FLOPs, throughput, dan latensi pada GPU NVIDIA L4.",
+pg_s1 = st.Page(
+    page_skenario_1,
+    title="Skenario 1 · ResNet50",
+    icon=":material/looks_one:",
+    url_path="skenario_1_resnet50",
+    help="Evaluasi Baseline ResNet50 + ABMIL (5-Fold CV 160 pasien & Independent Test Set 40 pasien).",
+)
+pg_s2 = st.Page(
+    page_skenario_2,
+    title="Skenario 2 · ViT-S/16",
+    icon=":material/looks_two:",
+    url_path="skenario_2_vits16",
+    help="Evaluasi Penantang ViT-S/16 + ABMIL dengan data, fold, dan pelatihan identik Skenario 1.",
+)
+pg_s3 = st.Page(
+    page_skenario_3,
+    title="Skenario 3 · Komparatif",
+    icon=":material/looks_3:",
+    url_path="skenario_3_komparatif",
+    help="Perbandingan Komparatif Langsung & Uji Signifikansi Statistik (Δ metrik, DeLong, McNemar).",
+)
+pg_s4 = st.Page(
+    page_skenario_4,
+    title="Skenario 4 · Efisiensi",
+    icon=":material/looks_4:",
+    url_path="skenario_4_efisiensi",
+    help="Computational Profiling & Perbandingan Efisiensi Komputasi (Parameter, FLOPs, VRAM, Throughput, Latensi).",
 )
 pg_analisis = st.Page(
     page_analisis,
-    title="Analisis & keterbatasan",
+    title="Analisis tambahan & batasan",
     icon=":material/science:",
-    url_path="analisis",
-    help="Eksperimen 5 seed CE berbobot, baseline non-morfologis TSS, entropi atensi, dan keterbatasan.",
+    url_path="analisis_tambahan",
+    help="Kalibrasi ambang Youden, 5 seed CE berbobot, baseline non-morfologis TSS, dan keterbatasan.",
 )
+
+PAGE_MAP = {"s1": pg_s1, "s2": pg_s2, "s3": pg_s3, "s4": pg_s4}
 
 current_page = st.navigation(
     {
-        "Dashboard Penelitian": [pg_dashboard, pg_dataset, pg_evaluasi, pg_efisiensi, pg_analisis],
-        "Prediksi & Uji Skenario": [pg_prediksi, pg_skenario],
+        "Menu Utama": [pg_dashboard, pg_dataset, pg_prediksi],
+        "Skenario Pengujian (1–4)": [pg_s1, pg_s2, pg_s3, pg_s4],
+        "Evaluasi Tambahan": [pg_analisis],
     },
     position="sidebar",
     expanded=True,
 )
 
 # ---------------------------------------------------------------------------
-# Panel Interaktif di Sidebar Sebelah Kiri (di bawah menu navigasi)
+# Panel Sidebar Kiri: 4 Skenario Pengujian Resmi & Uji Cepat Pasien
 # ---------------------------------------------------------------------------
-def _on_sidebar_preset_change() -> None:
-    chosen = st.session_state.get("sb_scenario_preset")
-    if chosen and chosen in SCENARIO_PRESETS:
-        cfg = SCENARIO_PRESETS[chosen]
-        st.session_state["sb_sample_choice"] = SAMPLE_KEYS_LIST[int(cfg["sample_idx"])]
-        st.session_state["active_tau_res"] = float(cfg["tau_res"])
-        st.session_state["active_tau_vit"] = float(cfg["tau_vit"])
-
-
 with st.sidebar:
     st.html("""
     <div class="sb-brand">
@@ -1594,82 +1567,58 @@ with st.sidebar:
     """)
 
     with st.container(border=True):
-        st.markdown("**:material/rocket_launch: Uji skenario cepat**")
-        sb_preset_key = st.selectbox(
-            "Pilih skenario uji",
-            list(SCENARIO_PRESETS.keys()),
-            key="sb_scenario_preset",
-            on_change=_on_sidebar_preset_change,
+        st.markdown("**:material/fact_check: Skenario pengujian skripsi**")
+        sb_scen_key = st.selectbox(
+            "Pilih skenario (1–4)",
+            SCENARIO_KEYS_LIST,
+            key="sb_official_scenario",
         )
-        preset_cfg = SCENARIO_PRESETS[sb_preset_key]
-        st.caption(preset_cfg["desc"])
+        sb_scen = OFFICIAL_SCENARIOS[sb_scen_key]
+        st.caption(f"**{sb_scen['title']}**\n\n*Target:* {sb_scen['parameter']}")
 
-        if sb_preset_key.startswith("Skenario Kustom"):
-            sb_tau_res = st.slider("τ ResNet50", 0.05, 0.95, float(st.session_state["active_tau_res"]), 0.01, key="sb_custom_res")
-            sb_tau_vit = st.slider("τ ViT-S/16", 0.05, 0.95, float(st.session_state["active_tau_vit"]), 0.01, key="sb_custom_vit")
-        else:
-            sb_tau_res = float(preset_cfg["tau_res"])
-            sb_tau_vit = float(preset_cfg["tau_vit"])
-            st.markdown(
-                f":orange-badge[τ ResNet: {sb_tau_res:.3f}] :blue-badge[τ ViT: {sb_tau_vit:.3f}]"
-            )
-
-        sb_model_mode = st.selectbox(
-            "Model dijalankan",
-            ["Kedua model", "ViT-S/16 + ABMIL", "ResNet50 + ABMIL"],
-            key="sb_model_mode",
-        )
-        sb_sample_choice = st.selectbox(
-            "Sampel pasien uji",
-            SAMPLE_KEYS_LIST,
-            key="sb_sample_choice",
-        )
-        sb_macenko = st.toggle("Normalisasi Macenko", value=True, key="sb_macenko_toggle")
-
-        run_sb_patient = st.button(
-            "Jalankan pada pasien",
+        open_scen_btn = st.button(
+            f"Buka halaman Skenario {sb_scen['no']}",
             type="primary",
-            icon=":material/play_arrow:",
+            icon=":material/open_in_new:",
             width="stretch",
-            key="sb_run_patient_btn",
+            key="sb_open_scen_btn",
         )
-        run_sb_cohort = st.button(
-            "Simulasikan 40 pasien uji",
-            icon=":material/tune:",
-            width="stretch",
-            key="sb_open_lab_btn",
-        )
+
+        if sb_scen["no"] in (1, 2, 3):
+            sb_sample_key = st.selectbox(
+                "Uji sampel pasien dengan skenario ini",
+                SAMPLE_KEYS_LIST,
+                key="sb_quick_sample",
+            )
+            run_scen_patient_btn = st.button(
+                "Prediksi sampel pasien",
+                icon=":material/biotech:",
+                width="stretch",
+                key="sb_run_scen_patient_btn",
+            )
+        else:
+            sb_sample_key = SAMPLE_KEYS_LIST[0]
+            run_scen_patient_btn = False
 
     with st.container(border=True):
         st.markdown(":green-badge[:material/check_circle: ABMIL Ready] :blue-badge[:material/palette: Macenko Ref]")
         st.caption(
-            f"Prediksi sesi ini: **{len(st.session_state['prediction_history'])} pasien**\n\n"
+            f"Riwayat prediksi sesi: **{len(st.session_state['prediction_history'])} pasien**\n\n"
             "Agus Wedi · `230441100034`\nSistem Informasi · UTM"
         )
 
-if run_sb_patient:
-    st.session_state["active_tau_res"] = sb_tau_res
-    st.session_state["active_tau_vit"] = sb_tau_vit
-    st.session_state["active_scenario_name"] = sb_preset_key
-    req_models = (
-        ["resnet50", "vits16"]
-        if sb_model_mode == "Kedua model"
-        else (["vits16"] if "ViT" in sb_model_mode else ["resnet50"])
-    )
-    with st.spinner("Menjalankan uji skenario pada sampel pasien..."):
+if open_scen_btn:
+    st.switch_page(PAGE_MAP[sb_scen["page_key"]])
+
+if run_scen_patient_btn:
+    with st.spinner(f"Menjalankan pipeline Skenario {sb_scen['no']} pada sampel pasien..."):
         run_sample_case_prediction(
-            sample_key=sb_sample_choice,
-            tau_map={"resnet50": sb_tau_res, "vits16": sb_tau_vit},
-            requested_models=req_models,
-            use_macenko=sb_macenko,
-            scenario_tag=sb_preset_key,
+            sample_key=sb_sample_key,
+            tau_map={"resnet50": 0.500, "vits16": 0.500},
+            requested_models=list(sb_scen["models_for_patient"]),
+            use_macenko=True,
+            scenario_tag=f"Skenario {sb_scen['no']} ({sb_scen['title']})",
         )
     st.switch_page(pg_prediksi)
-
-if run_sb_cohort:
-    st.session_state["active_tau_res"] = sb_tau_res
-    st.session_state["active_tau_vit"] = sb_tau_vit
-    st.session_state["active_scenario_name"] = sb_preset_key
-    st.switch_page(pg_skenario)
 
 current_page.run()
