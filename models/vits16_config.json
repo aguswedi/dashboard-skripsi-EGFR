@@ -1,0 +1,19 @@
+{
+ "CONFIGS": [
+  {
+   "lr": 0.0001,
+   "weight_decay": 0.0001,
+   "dropout": 0.25
+  }
+ ],
+ "EPOCHS": 50,
+ "PATIENCE": 10,
+ "MIN_EPOCHS": 0,
+ "ACCUM_STEPS": 1,
+ "MAX_PATCHES_TRAIN": null,
+ "THRESHOLD": 0.5,
+ "SEED": 42,
+ "IN_DIM": 384,
+ "PROJ_DIM": 512,
+ "ATTN_DIM": 256
+}
