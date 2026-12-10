@@ -5,8 +5,8 @@ Mengikuti pipeline eksperimen skripsi secara eksak:
 2. Filter kualitas patch (fraksi jaringan & ketajaman Laplacian)
 3. Normalisasi warna Macenko terhadap parameter referensi TCGA-LUAD (reference_params.npz)
 4. Ekstraksi fitur backbone beku:
-   - ResNet50 ImageNet-1K V1 (2048-D)
-   - ViT-S/16 timm augreg_in1k (384-D, token CLS)
+   - Pipeline A: ResNet50 ImageNet-1K V1 (2048-D)
+   - Pipeline B: ViT-S/16 timm augreg_in1k (384-D, token CLS)
 5. Proyeksi linier 512-D + Attention-Based Multiple Instance Learning (ABMIL)
 """
 from __future__ import annotations
@@ -52,8 +52,8 @@ THRESHOLDS: dict[str, dict[str, float]] = {
 }
 
 MODEL_LABELS: dict[str, str] = {
-    "resnet50": "ResNet50 + ABMIL",
-    "vits16": "ViT-S/16 + ABMIL",
+    "resnet50": "Pipeline A · ResNet50 + ABMIL",
+    "vits16": "Pipeline B · ViT-S/16 + ABMIL",
 }
 
 

@@ -104,46 +104,47 @@ TITLE = (
     "Perbandingan ViT-S/16 dan ResNet50 dalam Attention-Based Multiple Instance Learning "
     "untuk Prediksi Mutasi EGFR pada Whole Slide Image Lung Adenocarcinoma"
 )
-C_RES = "#F59E0B"   # Amber terang — ResNet50 + ABMIL (Skenario 1)
-C_VIT = "#38BDF8"   # Sky cyan terang — ViT-S/16 + ABMIL (Skenario 2)
+C_RES = "#38BDF8"   # Biru terang — Pipeline A: ResNet50 + ABMIL (sesuai diagram alir Bab III)
+C_VIT = "#F59E0B"   # Oranye/Amber — Pipeline B: ViT-S/16 + ABMIL (sesuai diagram alir Bab III)
 C_MUT = "#F87171"   # Coral merah — EGFR Mutant
 C_WT = "#64748B"    # Slate — Wild-Type
 C_OK = "#34D399"    # Emerald hijau
 
 ROOT = Path(__file__).parent
 DATA = ROOT / "data" / "kasus.csv"
+FLOWCHART_IMG = ROOT / "data" / "alur_penelitian.jpg"
 SAMPLES_DIR = ROOT / "data" / "sample_patches"
 
 # ---------------------------------------------------------------------------
 # 4 SKENARIO PENGUJIAN RESMI SKRIPSI
 # ---------------------------------------------------------------------------
 OFFICIAL_SCENARIOS: dict[str, dict[str, Any]] = {
-    "1 · Baseline ResNet50 + ABMIL": {
+    "1 · Pipeline A (ResNet50 + ABMIL)": {
         "no": 1,
-        "title": "Evaluasi Baseline ResNet50 + ABMIL",
+        "title": "Evaluasi Baseline — Pipeline A (ResNet50 + ABMIL)",
         "prosedur": (
-            "ResNet50 frozen + ABMIL. Model dikembangkan pada development set 160 pasien menggunakan "
-            "Stratified 5-Fold Cross-Validation dan dievaluasi pada independent test set 40 pasien."
+            "Pipeline A (ResNet50 frozen + Proyeksi 2048-D→512-D + ABMIL). Model dikembangkan pada development set "
+            "160 pasien menggunakan Stratified 5-Fold Cross-Validation dan dievaluasi pada independent test set 40 pasien."
         ),
         "parameter": "AUC-ROC, akurasi, presisi, sensitivitas/recall, spesifisitas, F1-score, dan 95% bootstrap CI.",
         "models_for_patient": ["resnet50"],
         "page_key": "s1",
     },
-    "2 · Penantang ViT-S/16 + ABMIL": {
+    "2 · Pipeline B (ViT-S/16 + ABMIL)": {
         "no": 2,
-        "title": "Evaluasi Penantang ViT-S/16 + ABMIL",
+        "title": "Evaluasi Penantang — Pipeline B (ViT-S/16 + ABMIL)",
         "prosedur": (
-            "ViT-S/16 frozen + ABMIL dengan data, fold, preprocessing, dan konfigurasi pelatihan "
-            "yang identik dengan Skenario 1."
+            "Pipeline B (ViT-S/16 frozen + Proyeksi 384-D→512-D + ABMIL) dengan data, fold, preprocessing WSI, "
+            "dan konfigurasi pelatihan yang identik dengan Skenario 1."
         ),
         "parameter": "AUC-ROC, akurasi, presisi, sensitivitas/recall, spesifisitas, F1-score, dan 95% bootstrap CI.",
         "models_for_patient": ["vits16"],
         "page_key": "s2",
     },
-    "3 · Komparatif & Uji Statistik": {
+    "3 · Komparatif (Pipeline A vs B)": {
         "no": 3,
         "title": "Perbandingan Komparatif Langsung & Uji Signifikansi Statistik",
-        "prosedur": "Perbandingan probabilitas dan prediksi kelas kedua pipeline pada independent test set yang sama.",
+        "prosedur": "Perbandingan probabilitas dan prediksi kelas Pipeline A dan Pipeline B pada independent test set yang sama.",
         "parameter": (
             "Δ metrik, DeLong untuk AUC-ROC berpasangan, McNemar untuk kesalahan klasifikasi berpasangan, "
             "dan 95% bootstrap CI."
@@ -154,7 +155,7 @@ OFFICIAL_SCENARIOS: dict[str, dict[str, Any]] = {
     "4 · Profiling Efisiensi Komputasi": {
         "no": 4,
         "title": "Computational Profiling & Perbandingan Efisiensi Komputasi",
-        "prosedur": "Pengukuran pada lingkungan perangkat keras dan perangkat lunak yang sama dengan batch size yang sama.",
+        "prosedur": "Pengukuran Pipeline A dan Pipeline B pada lingkungan perangkat keras dan perangkat lunak yang sama dengan batch size yang sama.",
         "parameter": (
             "Total/trainable parameter, FLOPs, Peak VRAM, throughput ekstraksi (patch/detik), "
             "dan latensi inferensi per WSI."
@@ -420,14 +421,14 @@ def render_hero(badge_text: str = "Skripsi Sistem Informasi · Universitas Truno
     st.html(f"""
     <div class="hero-dark">
       <span class="hero-eyebrow">{badge_text}</span>
-      <h1>Perbandingan ViT-S/16 dan ResNet50 dalam ABMIL</h1>
+      <h1>Perbandingan Pipeline A (ResNet50) dan Pipeline B (ViT-S/16) dalam ABMIL</h1>
       <p>Prediksi Status Mutasi EGFR pada Whole Slide Image H&amp;E Lung Adenocarcinoma (TCGA-LUAD)</p>
       <p>Agus Wedi · NIM 230441100034 · Program Studi Sistem Informasi, Universitas Trunodjoyo Madura</p>
       <div class="hero-chips">
-        <span class="hero-chip">200 Pasien TCGA-LUAD</span>
-        <span class="hero-chip">11,58 Juta Patch (224×224)</span>
-        <span class="hero-chip">4 Skenario Pengujian Resmi</span>
-        <span class="hero-chip">Prediksi Pasien Interaktif</span>
+        <span class="hero-chip">200 Pasien TCGA-LUAD (80:20)</span>
+        <span class="hero-chip">11,58 Juta Patch (224×224 · Tissue ≥ 70%)</span>
+        <span class="hero-chip">Pipeline A: ResNet50 + ABMIL</span>
+        <span class="hero-chip">Pipeline B: ViT-S/16 + ABMIL</span>
         <span class="hero-chip">Hasil Penelitian · Bukan Alat Diagnosis</span>
       </div>
     </div>
@@ -482,10 +483,12 @@ def render_single_model_scenario(model_key: str) -> None:
     )
 
     st.subheader(f"Skenario {scen_no}: {scen_meta['title']}", icon=":material/looks_one:" if is_res else ":material/looks_two:")
+    pipeline_badge = ":blue-badge[:material/account_tree: Pipeline A · Biru]" if is_res else ":orange-badge[:material/account_tree: Pipeline B · Oranye]"
     with st.container(border=True):
         st.markdown(
-            f":blue-badge[:material/science: Skenario Pengujian {scen_no}] "
-            f":violet-badge[:material/memory: {official['backbone_desc']}]"
+            f"{pipeline_badge} "
+            f":violet-badge[:material/science: Skenario Pengujian {scen_no}] "
+            f":gray-badge[:material/memory: {official['backbone_desc']}]"
         )
         st.markdown(f"**Prosedur utama:** {scen_meta['prosedur']}")
         st.caption(f"**Parameter / target analisis:** {scen_meta['parameter']} · **Konfigurasi final:** {official['epochs_trained']}")
@@ -585,7 +588,7 @@ def render_single_model_scenario(model_key: str) -> None:
                 y=alt.Y("Aktual:N", title="Label aktual"),
             )
             rect = base_cm.mark_rect(cornerRadius=8, stroke="#0B1120", strokeWidth=3).encode(
-                color=alt.Color("Jumlah:Q", scale=alt.Scale(range=["#131C31", "#B45309" if is_res else "#1D4ED8"]), legend=None),
+                color=alt.Color("Jumlah:Q", scale=alt.Scale(range=["#131C31", "#1D4ED8" if is_res else "#B45309"]), legend=None),
                 tooltip=["Aktual", "Prediksi", "Tipe", "Jumlah"],
             )
             txt = base_cm.mark_text(fontSize=15, fontWeight="bold", color="#F8FAFC").encode(text="Label sel:N")
@@ -596,13 +599,26 @@ def render_single_model_scenario(model_key: str) -> None:
 # DEFINISI HALAMAN-HALAMAN APLIKASI
 # ===========================================================================
 def page_dashboard() -> None:
-    render_hero("Ringkasan Eksekutif & Matriks 4 Skenario Pengujian")
+    render_hero("Ringkasan Eksekutif & Alur Penelitian Bab III")
 
     with st.grid(4, gap="medium"):
-        st.metric("Pasien TCGA-LUAD", "200", "50 Mutant · 150 Wild-Type", delta_color="off", border=True)
-        st.metric("Total patch jaringan", "11,58 Juta", "224×224 px · 40× (0,25 µm/px)", delta_color="off", border=True)
-        st.metric("Skenario 1 · ResNet50", "AUC 0,673", "CI 95%: 0,483–0,850", delta_color="off", border=True)
-        st.metric("Skenario 2 · ViT-S/16", "AUC 0,610", "Parameter −68% · VRAM −60%", delta_color="off", border=True)
+        st.metric("Pasien TCGA-LUAD", "200", "160 Dev (80%) · 40 Test (20%)", delta_color="off", border=True)
+        st.metric("Total patch jaringan", "11,58 Juta", "224×224 px · Tissue ratio ≥ 70%", delta_color="off", border=True)
+        st.metric("Pipeline A · ResNet50", "AUC 0,673", "Skenario 1 · CI 95%: 0,483–0,850", delta_color="off", border=True)
+        st.metric("Pipeline B · ViT-S/16", "AUC 0,610", "Skenario 2 · Param −68% · VRAM −60%", delta_color="off", border=True)
+
+    if FLOWCHART_IMG.exists():
+        with st.expander("Diagram alir penelitian (Bab III — Pipeline A vs Pipeline B)", expanded=True, icon=":material/schema:"):
+            st.image(
+                str(FLOWCHART_IMG),
+                caption=(
+                    "Alur penelitian pada dataset TCGA-LUAD (200 pasien; split stratified 80:20), "
+                    "Preprocessing WSI (Otsu, Patch 224×224, Tissue Ratio ≥ 70%, Macenko), "
+                    "serta perbandingan Pipeline A (ResNet50 + ABMIL, biru) dan Pipeline B (ViT-S/16 + ABMIL, oranye)."
+                ),
+                width="stretch",
+                alt="Diagram alir penelitian perbandingan Pipeline A ResNet50 + ABMIL dan Pipeline B ViT-S/16 + ABMIL",
+            )
 
     with st.container(border=True):
         st.subheader("Desain 4 skenario pengujian penelitian", icon=":material/fact_check:")
@@ -617,40 +633,42 @@ def page_dashboard() -> None:
         ])
         st.dataframe(scen_table, hide_index=True, width="stretch")
         with st.container(horizontal=True):
-            if st.button("Buka Skenario 1 (ResNet50)", icon=":material/looks_one:", key="go_s1"):
+            if st.button("Skenario 1 · Pipeline A (ResNet50)", icon=":material/looks_one:", key="go_s1"):
                 st.switch_page(pg_s1)
-            if st.button("Buka Skenario 2 (ViT-S/16)", icon=":material/looks_two:", key="go_s2"):
+            if st.button("Skenario 2 · Pipeline B (ViT-S/16)", icon=":material/looks_two:", key="go_s2"):
                 st.switch_page(pg_s2)
-            if st.button("Buka Skenario 3 (Komparatif)", icon=":material/looks_3:", key="go_s3"):
+            if st.button("Skenario 3 · Komparatif (A vs B)", icon=":material/looks_3:", key="go_s3"):
                 st.switch_page(pg_s3)
-            if st.button("Buka Skenario 4 (Efisiensi)", icon=":material/looks_4:", key="go_s4"):
+            if st.button("Skenario 4 · Efisiensi Komputasi", icon=":material/looks_4:", key="go_s4"):
                 st.switch_page(pg_s4)
 
     c_left, c_right = st.columns([1.25, 1], gap="medium")
     with c_left:
         with st.container(border=True):
-            st.subheader("Pipeline & temuan utama", icon=":material/account_tree:")
+            st.subheader("Tahapan preprocessing WSI & temuan utama", icon=":material/account_tree:")
             st.markdown(
-                ":blue-badge[:material/image: 1. WSI 40×] → "
-                ":green-badge[:material/filter_center_focus: 2. Deteksi Otsu] → "
-                ":violet-badge[:material/grid_view: 3. Patch 224×224] → "
-                ":orange-badge[:material/palette: 4. Normalisasi Macenko] → "
-                ":blue-badge[:material/memory: 5. Backbone Beku] → "
-                ":red-badge[:material/hub: 6. Proyeksi 512-D + ABMIL]"
+                ":green-badge[:material/filter_center_focus: 1. Otsu Detection] → "
+                ":green-badge[:material/grid_view: 2. Patch 224×224] → "
+                ":green-badge[:material/percent: 3. Tissue Ratio ≥ 70%] → "
+                ":green-badge[:material/palette: 4. Normalisasi Macenko] → "
+                ":blue-badge[:material/hub: Pipeline A · ResNet50 (2048→512)] / "
+                ":orange-badge[:material/hub: Pipeline B · ViT-S/16 (384→512)]"
             )
             st.markdown("""
-- **Skenario 1 & 2 (Evaluasi Individual):** Pada *development set* (5-fold CV), ViT-S/16 mencapai rerata AUC `0,785 ± 0,099` dan ResNet50 `0,724 ± 0,171`. Pada *independent test set* (40 pasien), ResNet50 mencapai AUC `0,673` dan ViT-S/16 `0,610`.
+- **Skenario 1 & 2 (Pipeline A vs Pipeline B):** Pada *development set* (5-fold CV, 160 pasien), **Pipeline B (ViT-S/16 + ABMIL)** mencapai rerata AUC `0,785 ± 0,099` dan **Pipeline A (ResNet50 + ABMIL)** `0,724 ± 0,171`. Pada *held-out test set* (40 pasien), Pipeline A mencapai AUC `0,673` dan Pipeline B `0,610`.
 - **Skenario 3 (Komparatif & Uji Statistik):** Selisih `ΔAUC = −0,063` tidak signifikan secara statistik (DeLong `p = 0,645`; McNemar `p = 1,000`).
-- **Skenario 4 (Profiling Komputasi):** ViT-S/16 + ABMIL jauh lebih ringan dengan parameter terlatih **−68%**, *Peak VRAM* inferensi **−60%**, throughput ekstraksi **+33%**, dan latensi per WSI **−22%**.
+- **Skenario 4 (Profiling Komputasi):** **Pipeline B (ViT-S/16 + ABMIL)** jauh lebih efisien dengan parameter terlatih **−68%**, *Peak VRAM* inferensi **−60%**, throughput ekstraksi **+33%**, dan latensi per WSI **−22%**.
 """)
             if st.button("Input & prediksi data pasien baru", type="primary", icon=":material/biotech:", key="dash_go_pred"):
                 st.switch_page(pg_prediksi)
 
     with c_right:
         with st.container(border=True):
-            st.subheader("Ringkasan metrik Skenario 1 vs 2", icon=":material/leaderboard:")
+            st.subheader("Ringkasan metrik Pipeline A vs Pipeline B", icon=":material/leaderboard:")
+            label_a = inf.MODEL_LABELS["resnet50"]
+            label_b = inf.MODEL_LABELS["vits16"]
             ov_df = pd.DataFrame({
-                "Model": ["ResNet50 + ABMIL"] * 4 + ["ViT-S/16 + ABMIL"] * 4,
+                "Pipeline": [label_a] * 4 + [label_b] * 4,
                 "Metrik": ["AUC CV (Dev)", "AUC Test", "Spesifisitas Test", "Recall Test (@0,5)"] * 2,
                 "Skor": [0.724, 0.673, 0.933, 0.200, 0.785, 0.610, 1.000, 0.000],
             })
@@ -659,14 +677,14 @@ def page_dashboard() -> None:
                 .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
                 .encode(
                     x=alt.X("Metrik:N", title=None, sort=None, axis=alt.Axis(labelAngle=0)),
-                    xOffset="Model:N",
+                    xOffset="Pipeline:N",
                     y=alt.Y("Skor:Q", scale=alt.Scale(domain=[0, 1]), title="Nilai metrik"),
                     color=alt.Color(
-                        "Model:N",
-                        scale=alt.Scale(domain=["ResNet50 + ABMIL", "ViT-S/16 + ABMIL"], range=[C_RES, C_VIT]),
+                        "Pipeline:N",
+                        scale=alt.Scale(domain=[label_a, label_b], range=[C_RES, C_VIT]),
                         legend=alt.Legend(orient="top", title=None),
                     ),
-                    tooltip=["Model", "Metrik", alt.Tooltip("Skor:Q", format=".3f")],
+                    tooltip=["Pipeline", "Metrik", alt.Tooltip("Skor:Q", format=".3f")],
                 )
                 .properties(height=275),
                 width="stretch",
@@ -697,11 +715,11 @@ def page_skenario_3() -> None:
 
     # Tabel resmi Δ metrik & uji signifikansi
     with st.container(border=True):
-        st.markdown("#### A. Perbandingan komparatif metrik & uji signifikansi berpasangan (Δ = ViT-S/16 − ResNet50)")
+        st.markdown("#### A. Perbandingan komparatif metrik & uji signifikansi berpasangan (Δ = Pipeline B − Pipeline A)")
         comp_tbl = pd.DataFrame({
             "Metrik": ["AUC-ROC", "Akurasi", "Sensitivitas / Recall", "Spesifisitas", "F1-Score"],
-            "ResNet50 + ABMIL (Skenario 1)": ["0,673 (0,483–0,850)", "0,750", "0,200", "0,933", "0,286"],
-            "ViT-S/16 + ABMIL (Skenario 2)": ["0,610 (0,400–0,803)", "0,750", "0,000", "1,000", "0,000"],
+            "Pipeline A · ResNet50 + ABMIL": ["0,673 (0,483–0,850)", "0,750", "0,200", "0,933", "0,286"],
+            "Pipeline B · ViT-S/16 + ABMIL": ["0,610 (0,400–0,803)", "0,750", "0,000", "1,000", "0,000"],
             "Δ Metrik (95% Paired Bootstrap CI)": [
                 "−0,063 (−0,333; +0,200)",
                 "+0,000 (−0,10; +0,10)",
@@ -732,9 +750,11 @@ def page_skenario_3() -> None:
         with c_roc:
             with st.container(border=True):
                 st.markdown("#### B. Kurva ROC berpasangan (40 pasien test set)")
+                lbl_roc_a = "Pipeline A · ResNet50 (AUC 0,673)"
+                lbl_roc_b = "Pipeline B · ViT-S/16 (AUC 0,610)"
                 roc_both = pd.concat([
-                    compute_roc_curve_df(r_df["label"].to_numpy(int), r_df["prob_mutant"].to_numpy(float), "ResNet50 + ABMIL (AUC 0,673)"),
-                    compute_roc_curve_df(v_df["label"].to_numpy(int), v_df["prob_mutant"].to_numpy(float), "ViT-S/16 + ABMIL (AUC 0,610)"),
+                    compute_roc_curve_df(r_df["label"].to_numpy(int), r_df["prob_mutant"].to_numpy(float), lbl_roc_a),
+                    compute_roc_curve_df(v_df["label"].to_numpy(int), v_df["prob_mutant"].to_numpy(float), lbl_roc_b),
                 ], ignore_index=True)
                 diag = alt.Chart(pd.DataFrame({"x": [0.0, 1.0], "y": [0.0, 1.0]})).mark_line(color="#64748B", strokeDash=[5, 5]).encode(x="x:Q", y="y:Q")
                 curves = (
@@ -746,7 +766,7 @@ def page_skenario_3() -> None:
                         color=alt.Color(
                             "Model:N",
                             scale=alt.Scale(
-                                domain=["ResNet50 + ABMIL (AUC 0,673)", "ViT-S/16 + ABMIL (AUC 0,610)"],
+                                domain=[lbl_roc_a, lbl_roc_b],
                                 range=[C_RES, C_VIT],
                             ),
                             legend=alt.Legend(orient="top", title=None),
@@ -766,18 +786,18 @@ def page_skenario_3() -> None:
                 n01 = int((~r_correct & v_correct).sum())
                 n00 = int((~r_correct & ~v_correct).sum())
                 mc_df = pd.DataFrame([
-                    {"ResNet50": "ResNet50 Benar", "ViT-S/16": "ViT-S/16 Benar", "Jumlah": n11, "Ket": f" Keduanya Benar: {n11}"},
-                    {"ResNet50": "ResNet50 Benar", "ViT-S/16": "ViT-S/16 Salah", "Jumlah": n10, "Ket": f"Hanya ResNet Benar (b): {n10}"},
-                    {"ResNet50": "ResNet50 Salah", "ViT-S/16": "ViT-S/16 Benar", "Jumlah": n01, "Ket": f"Hanya ViT Benar (c): {n01}"},
-                    {"ResNet50": "ResNet50 Salah", "ViT-S/16": "ViT-S/16 Salah", "Jumlah": n00, "Ket": f"Keduanya Salah: {n00}"},
+                    {"Pipeline A": "Pipeline A Benar", "Pipeline B": "Pipeline B Benar", "Jumlah": n11, "Ket": f"Keduanya Benar: {n11}"},
+                    {"Pipeline A": "Pipeline A Benar", "Pipeline B": "Pipeline B Salah", "Jumlah": n10, "Ket": f"Hanya Pipeline A Benar (b): {n10}"},
+                    {"Pipeline A": "Pipeline A Salah", "Pipeline B": "Pipeline B Benar", "Jumlah": n01, "Ket": f"Hanya Pipeline B Benar (c): {n01}"},
+                    {"Pipeline A": "Pipeline A Salah", "Pipeline B": "Pipeline B Salah", "Jumlah": n00, "Ket": f"Keduanya Salah: {n00}"},
                 ])
                 base_m = alt.Chart(mc_df).encode(
-                    x=alt.X("ViT-S/16:N", title="Keputusan ViT-S/16 + ABMIL", axis=alt.Axis(labelAngle=0)),
-                    y=alt.Y("ResNet50:N", title="Keputusan ResNet50 + ABMIL"),
+                    x=alt.X("Pipeline B:N", title="Keputusan Pipeline B (ViT-S/16 + ABMIL)", axis=alt.Axis(labelAngle=0)),
+                    y=alt.Y("Pipeline A:N", title="Keputusan Pipeline A (ResNet50 + ABMIL)"),
                 )
                 rect_m = base_m.mark_rect(cornerRadius=8, stroke="#0B1120", strokeWidth=3).encode(
                     color=alt.Color("Jumlah:Q", scale=alt.Scale(range=["#131C31", "#2563EB"]), legend=None),
-                    tooltip=["ResNet50", "ViT-S/16", "Jumlah"],
+                    tooltip=["Pipeline A", "Pipeline B", "Jumlah"],
                 )
                 txt_m = base_m.mark_text(fontSize=13, fontWeight="bold", color="#F8FAFC").encode(text="Ket:N")
                 st.altair_chart((rect_m + txt_m).properties(height=255), width="stretch")
@@ -788,8 +808,8 @@ def page_skenario_3() -> None:
                 alt.Chart(merged)
                 .mark_circle(size=95, opacity=0.88, stroke="#0B1120", strokeWidth=1)
                 .encode(
-                    x=alt.X("prob_mutant_res:Q", scale=alt.Scale(domain=[0, 1]), title="P(Mutant) ResNet50 + ABMIL"),
-                    y=alt.Y("prob_mutant_vit:Q", scale=alt.Scale(domain=[0, 1]), title="P(Mutant) ViT-S/16 + ABMIL"),
+                    x=alt.X("prob_mutant_res:Q", scale=alt.Scale(domain=[0, 1]), title="P(Mutant) Pipeline A · ResNet50 + ABMIL"),
+                    y=alt.Y("prob_mutant_vit:Q", scale=alt.Scale(domain=[0, 1]), title="P(Mutant) Pipeline B · ViT-S/16 + ABMIL"),
                     color=alt.Color(
                         "Status asli:N",
                         scale=alt.Scale(domain=["Wild-Type", "Mutant"], range=[C_WT, C_MUT]),
@@ -798,8 +818,8 @@ def page_skenario_3() -> None:
                     tooltip=[
                         "patient",
                         "Status asli",
-                        alt.Tooltip("prob_mutant_res:Q", title="P(Mutant) ResNet50", format=".4f"),
-                        alt.Tooltip("prob_mutant_vit:Q", title="P(Mutant) ViT-S/16", format=".4f"),
+                        alt.Tooltip("prob_mutant_res:Q", title="P(Mutant) Pipeline A (ResNet50)", format=".4f"),
+                        alt.Tooltip("prob_mutant_vit:Q", title="P(Mutant) Pipeline B (ViT-S/16)", format=".4f"),
                     ],
                 )
             )
@@ -809,7 +829,7 @@ def page_skenario_3() -> None:
 
             with st.expander("Lihat daftar 4 pasien diskordan & tabel probabilitas seluruh 40 pasien test set"):
                 disc = merged[merged["pred_res"] != merged["pred_vit"]].copy()
-                st.caption("4 pasien dengan prediksi kelas berbeda antara ResNet50 dan ViT-S/16 pada ambang 0,50 (2 Mutant benar di ResNet50; 2 Wild-Type benar di ViT-S/16):")
+                st.caption("4 pasien dengan prediksi kelas berbeda antara Pipeline A (ResNet50) dan Pipeline B (ViT-S/16) pada ambang 0,50 (2 Mutant benar di Pipeline A; 2 Wild-Type benar di Pipeline B):")
                 st.dataframe(disc, hide_index=True, width="stretch")
                 st.caption("Tabel lengkap 40 pasien independent test set:")
                 st.dataframe(merged, hide_index=True, width="stretch")
@@ -824,11 +844,13 @@ def page_skenario_4() -> None:
         st.caption(f"**Parameter / target analisis:** {scen_meta['parameter']}")
 
     with st.grid(4, gap="medium"):
-        st.metric("Trainable parameter ViT", "0,39 Juta", "-68,3% vs ResNet50 (1,25M)", delta_color="normal", border=True)
-        st.metric("Peak VRAM inferensi ViT", "0,74 GB", "-59,8% vs ResNet50 (1,84 GB)", delta_color="normal", border=True)
-        st.metric("Throughput ekstraksi ViT", "1.914 patch/dtk", "+32,9% vs ResNet50 (1.440)", delta_color="normal", border=True)
-        st.metric("Latensi inferensi per WSI", "30,98 detik", "-22,3% vs ResNet50 (39,85 dtk)", delta_color="normal", border=True)
+        st.metric("Trainable param Pipeline B", "0,39 Juta", "-68,3% vs Pipeline A (1,25M)", delta_color="normal", border=True)
+        st.metric("Peak VRAM Pipeline B", "0,74 GB", "-59,8% vs Pipeline A (1,84 GB)", delta_color="normal", border=True)
+        st.metric("Throughput Pipeline B", "1.914 patch/dtk", "+32,9% vs Pipeline A (1.440)", delta_color="normal", border=True)
+        st.metric("Latensi WSI Pipeline B", "30,98 detik", "-22,3% vs Pipeline A (39,85 dtk)", delta_color="normal", border=True)
 
+    label_a = inf.MODEL_LABELS["resnet50"]
+    label_b = inf.MODEL_LABELS["vits16"]
     ef = pd.DataFrame({
         "Parameter Profiling": [
             "Total parameter pipeline (Backbone beku + ABMIL)",
@@ -840,9 +862,9 @@ def page_skenario_4() -> None:
             "Throughput ekstraksi fitur (patch/detik)",
             "Latensi inferensi rata-rata per WSI (detik)",
         ],
-        "ResNet50 + ABMIL": ["24,75 Juta (24.754.627)", "23,51 Juta", "1,25 Juta (1.246.595)", "8,17", "1,84", "1,16", "1.440", "39,85"],
-        "ViT-S/16 + ABMIL": ["22,06 Juta (22.060.291)", "21,67 Juta", "0,39 Juta (394.627)", "9,20", "0,74", "0,76", "1.914", "30,98"],
-        "Selisih (ViT-S/16 terhadap ResNet50)": ["−10,9%", "−7,8%", "−68,3%", "+12,6%", "−59,8%", "−34,5%", "+32,9%", "−22,3%"],
+        label_a: ["24,75 Juta (24.754.627)", "23,51 Juta", "1,25 Juta (1.246.595)", "8,17", "1,84", "1,16", "1.440", "39,85"],
+        label_b: ["22,06 Juta (22.060.291)", "21,67 Juta", "0,39 Juta (394.627)", "9,20", "0,74", "0,76", "1.914", "30,98"],
+        "Selisih (Pipeline B terhadap Pipeline A)": ["−10,9%", "−7,8%", "−68,3%", "+12,6%", "−59,8%", "−34,5%", "+32,9%", "−22,3%"],
     })
     ef_num = pd.DataFrame({
         "Metrik": [
@@ -854,8 +876,8 @@ def page_skenario_4() -> None:
             "Throughput (patch/detik)",
             "Latensi per WSI (detik)",
         ],
-        "ResNet50 + ABMIL": [24.75, 1.25, 8.17, 1.84, 1.16, 1440.0, 39.85],
-        "ViT-S/16 + ABMIL": [22.06, 0.39, 9.20, 0.74, 0.76, 1914.0, 30.98],
+        label_a: [24.75, 1.25, 8.17, 1.84, 1.16, 1440.0, 39.85],
+        label_b: [22.06, 0.39, 9.20, 0.74, 0.76, 1914.0, 30.98],
     })
 
     with st.container(border=True):
@@ -865,24 +887,24 @@ def page_skenario_4() -> None:
         pick = st.selectbox("Pilih parameter efisiensi untuk divisualisasikan", ef_num["Metrik"], index=1, key="ef_pick")
         r = ef_num[ef_num["Metrik"] == pick].iloc[0]
         g = pd.DataFrame({
-            "Model": ["ResNet50 + ABMIL", "ViT-S/16 + ABMIL"],
-            "Nilai": [float(r["ResNet50 + ABMIL"]), float(r["ViT-S/16 + ABMIL"])],
+            "Pipeline": [label_a, label_b],
+            "Nilai": [float(r[label_a]), float(r[label_b])],
         })
         st.altair_chart(
             alt.Chart(g)
             .mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6, size=76)
             .encode(
-                x=alt.X("Model:N", title=None, axis=alt.Axis(labelAngle=0)),
+                x=alt.X("Pipeline:N", title=None, axis=alt.Axis(labelAngle=0)),
                 y=alt.Y("Nilai:Q", title=pick),
-                color=alt.Color("Model:N", scale=alt.Scale(domain=["ResNet50 + ABMIL", "ViT-S/16 + ABMIL"], range=[C_RES, C_VIT]), legend=None),
-                tooltip=["Model", alt.Tooltip("Nilai:Q", format=",.2f")],
+                color=alt.Color("Pipeline:N", scale=alt.Scale(domain=[label_a, label_b], range=[C_RES, C_VIT]), legend=None),
+                tooltip=["Pipeline", alt.Tooltip("Nilai:Q", format=",.2f")],
             )
             .properties(height=265),
             width="stretch",
         )
         st.caption(
-            "Catatan: Penghematan parameter terlatih sebesar 68,3% berasal dari dimensi embedding ViT-S/16 (384-D → 512-D) "
-            "yang jauh lebih ringkas dibandingkan ResNet50 (2048-D → 512-D), sehingga juga memperkecil ukuran penyimpanan fitur di disk."
+            "Catatan: Penghematan parameter terlatih sebesar 68,3% berasal dari dimensi embedding Pipeline B · ViT-S/16 (384-D → 512-D) "
+            "yang jauh lebih ringkas dibandingkan Pipeline A · ResNet50 (2048-D → 512-D), sehingga juga memperkecil ukuran penyimpanan fitur di disk."
         )
 
 
@@ -890,7 +912,8 @@ def page_prediksi() -> None:
     st.subheader("Input data pasien & prediksi status mutasi EGFR", icon=":material/biotech:")
     st.caption(
         "Masukkan identitas pasien dan unggah citra histopatologi H&E (patch 224×224, potongan area jaringan WSI, atau arsip .zip) "
-        "untuk memprediksi status EGFR Mutant vs Wild-Type menggunakan model terlatih Skenario 1 (ResNet50) & Skenario 2 (ViT-S/16)."
+        "untuk memprediksi status EGFR Mutant vs Wild-Type melalui Preprocessing WSI (Otsu, Patch 224×224, Tissue Ratio ≥ 70%, Macenko) "
+        "serta model final Pipeline A (ResNet50 + ABMIL) & Pipeline B (ViT-S/16 + ABMIL)."
     )
 
     col_form, col_input = st.columns([1, 1.25], gap="medium")
@@ -927,20 +950,20 @@ def page_prediksi() -> None:
             )
 
         with st.container(border=True):
-            st.markdown("**:material/tune: 2. Konfigurasi model & ambang keputusan**")
+            st.markdown("**:material/tune: 2. Konfigurasi pipeline & ambang keputusan**")
             model_choice = st.segmented_control(
-                "Pipeline model",
-                options=["Kedua model (Skenario 3)", "ResNet50 (Skenario 1)", "ViT-S/16 (Skenario 2)"],
-                default="Kedua model (Skenario 3)",
+                "Pilihan pipeline",
+                options=["Kedua Pipeline (A & B)", "Pipeline A · ResNet50", "Pipeline B · ViT-S/16"],
+                default="Kedua Pipeline (A & B)",
                 key="pred_model_choice",
-            ) or "Kedua model (Skenario 3)"
+            ) or "Kedua Pipeline (A & B)"
 
             threshold_mode = st.selectbox(
                 "Skema ambang keputusan probabilitas Mutant (τ)",
                 [
                     "Ambang utama skripsi (0,50)",
-                    "Ambang Youden OOF (ResNet50: 0,271 · ViT-S/16: 0,191)",
-                    "Ambang sensitivitas tinggi OOF ≥ 0,80 (ResNet50: 0,254 · ViT-S/16: 0,106)",
+                    "Ambang Youden OOF (Pipeline A: 0,271 · Pipeline B: 0,191)",
+                    "Ambang sensitivitas tinggi OOF ≥ 0,80 (Pipeline A: 0,254 · Pipeline B: 0,106)",
                     "Ambang kustom",
                 ],
                 key="pred_threshold_mode",
@@ -1033,7 +1056,7 @@ def page_prediksi() -> None:
         requested_models = (
             ["resnet50", "vits16"]
             if "Kedua" in model_choice
-            else (["vits16"] if "ViT" in model_choice else ["resnet50"])
+            else (["vits16"] if ("ViT" in model_choice or "Pipeline B" in model_choice) else ["resnet50"])
         )
         effective_pid = patient_id_in.strip() or "PAS-TANPA-ID"
 
@@ -1189,22 +1212,22 @@ def page_prediksi() -> None:
                 diff_p = abs(r_res["prob_mutant"] - r_vit["prob_mutant"])
                 if r_res["pred_label"] == r_vit["pred_label"]:
                     st.success(
-                        f"Kedua pipeline sepakat memprediksi **EGFR {r_res['pred_label']}** pada skema ambang aktif (|ΔP| = `{diff_p:.4f}`).",
-                        title="Perbandingan Skenario 3: Kedua model sepakat",
+                        f"Pipeline A dan Pipeline B sepakat memprediksi **EGFR {r_res['pred_label']}** pada skema ambang aktif (|ΔP| = `{diff_p:.4f}`).",
+                        title="Perbandingan Skenario 3: Pipeline A & Pipeline B sepakat",
                         icon=":material/verified:",
                     )
                 else:
                     st.warning(
-                        f"**ResNet50 + ABMIL → {r_res['pred_label']}** (`P = {r_res['prob_mutant']:.4f}`, τ = `{r_res['threshold']:.3f}`) "
-                        f"sedangkan **ViT-S/16 + ABMIL → {r_vit['pred_label']}** (`P = {r_vit['prob_mutant']:.4f}`, τ = `{r_vit['threshold']:.3f}`).",
-                        title="Perbandingan Skenario 3: Keputusan berbeda antarmodel",
+                        f"**Pipeline A (ResNet50 + ABMIL) → {r_res['pred_label']}** (`P = {r_res['prob_mutant']:.4f}`, τ = `{r_res['threshold']:.3f}`) "
+                        f"sedangkan **Pipeline B (ViT-S/16 + ABMIL) → {r_vit['pred_label']}** (`P = {r_vit['prob_mutant']:.4f}`, τ = `{r_vit['threshold']:.3f}`).",
+                        title="Perbandingan Skenario 3: Keputusan berbeda antarpipeline",
                         icon=":material/compare_arrows:",
                     )
 
         detail_tabs = st.tabs([
             ":material/visibility: Interpretasi atensi ABMIL",
             ":material/bar_chart: Posisi pada distribusi test set",
-            ":material/palette: Prapemrosesan (Otsu & Macenko)",
+            ":material/palette: Preprocessing WSI (Otsu, Tissue ≥ 70% & Macenko)",
         ])
 
         with detail_tabs[0]:
@@ -1394,7 +1417,7 @@ def page_analisis() -> None:
         with st.container(border=True):
             st.markdown("#### Pengaruh kalibrasi ambang keputusan pada independent test set")
             th = pd.DataFrame({
-                "Model": ["ResNet50"] * 3 + ["ViT-S/16"] * 3,
+                "Pipeline": ["Pipeline A · ResNet50"] * 3 + ["Pipeline B · ViT-S/16"] * 3,
                 "Ambang": ["0,5 (utama)", "0,271 (Youden)", "0,254 (Sens. OOF ≥ 0,80)", "0,5 (utama)", "0,191 (Youden)", "0,106 (Sens. OOF ≥ 0,80)"],
                 "TP/FN/TN/FP": ["2/8/28/2", "4/6/24/6", "4/6/22/8", "0/10/30/0", "3/7/21/9", "8/2/12/18"],
                 "Sensitivity": [0.20, 0.40, 0.40, 0.00, 0.30, 0.80],
@@ -1403,7 +1426,7 @@ def page_analisis() -> None:
             st.dataframe(th.style.format({"Sensitivity": "{:.2f}", "Spesifisitas": "{:.2f}"}, decimal=","), hide_index=True, width="stretch")
 
         with st.container(border=True):
-            st.markdown("#### Eksperimen 5 seed pada ViT-S/16: Cross-Entropy biasa vs berbobot")
+            st.markdown("#### Eksperimen 5 seed pada Pipeline B (ViT-S/16): Cross-Entropy biasa vs berbobot")
             seeds = pd.DataFrame({
                 "Skenario": ["CE biasa"] * 5 + ["CE berbobot"] * 5,
                 "Seed": [42, 43, 44, 45, 46] * 2,
@@ -1448,7 +1471,7 @@ def page_analisis() -> None:
             tss["% Mutant"] = (tss["Mutant"] / tss["Total"] * 100).round(1)
             st.altair_chart(
                 alt.Chart(tss)
-                .mark_bar(color=C_VIT, cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+                .mark_bar(color=C_RES, cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
                 .encode(x=alt.X("TSS:N", sort=None, axis=alt.Axis(labelAngle=0)), y=alt.Y("% Mutant:Q", scale=alt.Scale(domain=[0, 100])), tooltip=["TSS", "Wild-Type", "Mutant", "Total", "% Mutant"])
                 .properties(height=235),
                 width="stretch",
@@ -1460,7 +1483,7 @@ def page_analisis() -> None:
             st.dataframe(
                 pd.DataFrame({
                     "Metrik": ["Entropi ternormalisasi", "Entropi ternormalisasi", "Massa atensi 5% teratas", "Massa atensi 5% teratas", "Massa atensi 1% teratas", "Massa atensi 1% teratas"],
-                    "Model": ["ViT-S/16", "ResNet50"] * 3,
+                    "Pipeline": ["Pipeline B · ViT-S/16", "Pipeline A · ResNet50"] * 3,
                     "Mutant": [0.559, 0.262, 0.933, 1.000, 0.800, 0.998],
                     "Wild-Type": [0.548, 0.296, 0.950, 1.000, 0.837, 0.998],
                     "p (Mann–Whitney)": [0.606, 0.864, 0.408, 0.673, 0.295, 0.839],
@@ -1509,21 +1532,21 @@ pg_prediksi = st.Page(
 )
 pg_s1 = st.Page(
     page_skenario_1,
-    title="Skenario 1 · ResNet50",
+    title="Skenario 1 · Pipeline A (ResNet50)",
     icon=":material/looks_one:",
     url_path="skenario_1_resnet50",
-    help="Evaluasi Baseline ResNet50 + ABMIL (5-Fold CV 160 pasien & Independent Test Set 40 pasien).",
+    help="Evaluasi Baseline Pipeline A: ResNet50 + ABMIL (5-Fold CV 160 pasien & Independent Test Set 40 pasien).",
 )
 pg_s2 = st.Page(
     page_skenario_2,
-    title="Skenario 2 · ViT-S/16",
+    title="Skenario 2 · Pipeline B (ViT-S/16)",
     icon=":material/looks_two:",
     url_path="skenario_2_vits16",
-    help="Evaluasi Penantang ViT-S/16 + ABMIL dengan data, fold, dan pelatihan identik Skenario 1.",
+    help="Evaluasi Penantang Pipeline B: ViT-S/16 + ABMIL dengan data, fold, dan pelatihan identik Skenario 1.",
 )
 pg_s3 = st.Page(
     page_skenario_3,
-    title="Skenario 3 · Komparatif",
+    title="Skenario 3 · Komparatif (A vs B)",
     icon=":material/looks_3:",
     url_path="skenario_3_komparatif",
     help="Perbandingan Komparatif Langsung & Uji Signifikansi Statistik (Δ metrik, DeLong, McNemar).",
@@ -1562,7 +1585,7 @@ with st.sidebar:
     st.html("""
     <div class="sb-brand">
       <p class="sb-brand-title">🔬 EGFR ABMIL Studio</p>
-      <p class="sb-brand-sub">ViT-S/16 vs ResNet50 · TCGA-LUAD</p>
+      <p class="sb-brand-sub">Pipeline A (ResNet50) vs Pipeline B (ViT-S/16)</p>
     </div>
     """)
 
