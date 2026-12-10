@@ -16,7 +16,7 @@ import streamlit as st
 import inference as inf
 
 st.set_page_config(
-    page_title="EGFR ABMIL Studio · ViT-S/16 vs ResNet50",
+    page_title="EGFR ABMIL Studio · Pipeline A (ResNet50) vs Pipeline B (ViT-S/16)",
     page_icon=":material/biotech:",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -1003,9 +1003,9 @@ def page_prediksi() -> None:
                     accept_multiple_files=True,
                     key="pred_img_uploader",
                 )
-                with st.expander("Pengaturan prapemrosesan citra (Otsu, pemotongan 224×224 & Macenko)", icon=":material/settings:"):
-                    use_macenko = st.toggle("Normalisasi warna Macenko (referensi TCGA-LUAD)", value=True, key="pred_use_macenko_upload")
-                    min_tissue_cfg = st.slider("Fraksi jaringan minimum untuk potongan gambar besar (ROI)", 0.10, 0.90, 0.70, 0.05, key="pred_min_tissue_upload")
+                with st.expander("Pengaturan Preprocessing WSI (1. Otsu, 2. Patch 224×224, 3. Tissue ≥ 70%, 4. Macenko)", icon=":material/settings:"):
+                    use_macenko = st.toggle("4. Color Normalization Macenko (referensi TCGA-LUAD)", value=True, key="pred_use_macenko_upload")
+                    min_tissue_cfg = st.slider("3. Ambang Tissue Ratio minimum untuk potongan WSI/ROI (default ≥ 70%)", 0.10, 0.90, 0.70, 0.05, key="pred_min_tissue_upload")
                     blur_cfg = st.slider("Ambang ketajaman Laplacian minimum untuk potongan gambar besar", 10.0, 300.0, 100.0, 10.0, key="pred_blur_upload")
                 if uploaded_imgs:
                     st.caption(f":green-badge[:material/check: {len(uploaded_imgs)} berkas dipilih] Siap diproses melalui pipeline.")
